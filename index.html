@@ -1,14 +1,102 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d1518"><title>蛙境矿业 · 奶蛙 3D 增量冒险</title><link rel="icon" href="./assets/mark.svg"><link rel="stylesheet" href="./style.css"><script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script></head>
-<body><header class="top"><div class="topinner"><a class="brand" href="./" aria-label="蛙境矿业首页"><img src="./assets/mark.svg" alt=""><span><b>蛙境矿业</b><small>FROG FRONTIER</small></span></a>
-<nav id="nav" aria-label="主导航"></nav><div class="wallet"><span class="walletitem gold"><i data-i="coin"></i><b id="gold">60</b></span><span class="walletitem purple"><i data-i="gem"></i><b id="shards">0</b></span><button id="profile" title="矿工档案"><img src="./assets/avatar.png" alt="矿工档案"></button></div></div></header>
-<main><div class="heading"><div class="pagetitle"><span class="title-rule"></span><h1>营地总览</h1></div><div class="system"><span class="saved"><span class="dot"></span><span id="saveText">进度已保存</span></span><span class="sep"></span><button class="iconbtn" id="sound" aria-label="切换音效"></button><button class="iconbtn" id="settings" aria-label="帮助与存档"><i data-i="settings"></i></button></div></div>
-<div class="gamegrid"><section id="sceneBox" aria-label="3D 营地"><canvas id="world" aria-label="点击地面移动，或使用 WASD"></canvas><div id="worldLabels"></div><div class="sceneShade"></div>
-<div class="sceneTitle"><span class="regionTag"><i data-i="pin"></i><span id="regionNo">第 01 矿区</span></span><h2 id="regionName">露湾营地</h2></div>
-<div class="sceneFoot"><span class="viewTag"><i data-i="compass"></i>上帝视角</span><div class="zoom"><button id="out" aria-label="缩小"><i data-i="minus"></i></button><button id="in" aria-label="放大"><i data-i="plus"></i></button><span></span><button id="full" aria-label="展开场景"><i data-i="expand"></i></button></div></div>
-<div id="loading">正在载入营地…</div></section>
-<aside class="panel jobPanel" aria-label="作业面板"><div class="panelhead"><h2>作业面板</h2><span class="status" id="jobStatus"></span></div><div class="jobTabs" id="jobTabs"></div><div id="jobBody"></div></aside></div>
-<section class="facilities"><div class="sectionHead"><h2>营地设施</h2><span><i data-i="pin"></i> 驻地服务</span></div><div id="facilities"></div></section>
-<section class="panel goalRow"><div class="goalBadge"><i data-i="flag"></i></div><div class="goalText"><small>当前目标</small><strong id="goal"></strong></div><div class="goalTrack"><div id="goalBar"></div></div><button class="linkbtn" id="goalGo">前往 <i data-i="arrow"></i></button></section>
-</main><dialog id="modal"><div class="dialogTop"><div><small id="kicker"></small><h2 id="modalTitle"></h2></div><button class="iconbtn" id="dismiss" aria-label="关闭"><i data-i="close"></i></button></div><div id="modalBody"></div></dialog><div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="./src/app.js"></script></body></html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1518" />
+    <title>蛙境矿业 · 奶蛙 3D 增量冒险</title>
+    <link rel="icon" href="./assets/mark.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="importmap">
+      { "imports": { "three": "./vendor/three.module.min.js" } }
+    </script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="topinner">
+        <a class="brand" href="./" aria-label="蛙境矿业首页"
+          ><img src="./assets/mark.svg" alt="" /><span
+            ><b>蛙境矿业</b><small>FROG FRONTIER</small></span
+          ></a
+        >
+        <nav id="nav" aria-label="主导航"></nav>
+        <div class="wallet">
+          <span class="walletitem gold"><i data-i="coin"></i><b id="gold">60</b></span
+          ><span class="walletitem purple"><i data-i="gem"></i><b id="shards">0</b></span
+          ><button id="profile" title="矿工档案">
+            <img src="./assets/avatar.png" alt="矿工档案" />
+          </button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <div class="heading">
+        <div class="pagetitle">
+          <span class="title-rule"></span>
+          <h1>营地总览</h1>
+        </div>
+        <div class="system">
+          <span class="saved"><span class="dot"></span><span id="saveText">进度已保存</span></span
+          ><span class="sep"></span
+          ><button class="iconbtn" id="sound" aria-label="切换音效"></button
+          ><button class="iconbtn" id="settings" aria-label="帮助与存档">
+            <i data-i="settings"></i>
+          </button>
+        </div>
+      </div>
+      <div class="gamegrid">
+        <section id="sceneBox" aria-label="3D 营地">
+          <canvas id="world" aria-label="点击地面移动，或使用 WASD"></canvas>
+          <div id="worldLabels"></div>
+          <div class="sceneShade"></div>
+          <div class="sceneTitle">
+            <span class="regionTag"><i data-i="pin"></i><span id="regionNo">第 01 矿区</span></span>
+            <h2 id="regionName">露湾营地</h2>
+          </div>
+          <div class="sceneFoot">
+            <span class="viewTag"><i data-i="compass"></i>上帝视角</span>
+            <div class="zoom">
+              <button id="out" aria-label="缩小"><i data-i="minus"></i></button
+              ><button id="in" aria-label="放大"><i data-i="plus"></i></button><span></span
+              ><button id="full" aria-label="展开场景"><i data-i="expand"></i></button>
+            </div>
+          </div>
+          <div id="loading">正在载入营地…</div>
+        </section>
+        <aside class="panel jobPanel" aria-label="作业面板">
+          <div class="panelhead">
+            <h2>作业面板</h2>
+            <span class="status" id="jobStatus"></span>
+          </div>
+          <div class="jobTabs" id="jobTabs"></div>
+          <div id="jobBody"></div>
+        </aside>
+      </div>
+      <section class="facilities">
+        <div class="sectionHead">
+          <h2>营地设施</h2>
+          <span><i data-i="pin"></i> 驻地服务</span>
+        </div>
+        <div id="facilities"></div>
+      </section>
+      <section class="panel goalRow">
+        <div class="goalBadge"><i data-i="flag"></i></div>
+        <div class="goalText"><small>当前目标</small><strong id="goal"></strong></div>
+        <div class="goalTrack"><div id="goalBar"></div></div>
+        <button class="linkbtn" id="goalGo">前往 <i data-i="arrow"></i></button>
+      </section>
+    </main>
+    <dialog id="modal">
+      <div class="dialogTop">
+        <div>
+          <small id="kicker"></small>
+          <h2 id="modalTitle"></h2>
+        </div>
+        <button class="iconbtn" id="dismiss" aria-label="关闭"><i data-i="close"></i></button>
+      </div>
+      <div id="modalBody"></div>
+    </dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>
