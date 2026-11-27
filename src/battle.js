@@ -58,6 +58,7 @@ export class Duel {
     this.hp = [a.hp, b.hp];
     this.max = [...this.hp];
     this.atk = [a.attack, b.attack];
+    this.critBonus = mode === 'pve' ? 0.15 * (s.relics?.scope || 0) : 0;
     this.shield = [true, true];
     this.guarded = [false, false];
   }
@@ -72,9 +73,10 @@ export class Duel {
     }
     const shield = this.guarded[other];
     this.guarded[other] = false;
+    const critExtra = q > 0.91 ? 0.23 + (side === 0 ? this.critBonus : 0) : 0;
     const damage = Math.max(
       1,
-      Math.round(this.atk[side] * (0.54 + q * 0.84 + (q > 0.91 ? 0.23 : 0)) * (shield ? 0.52 : 1)),
+      Math.round(this.atk[side] * (0.54 + q * 0.84 + critExtra) * (shield ? 0.52 : 1)),
     );
     this.hp[other] = Math.max(0, this.hp[other] - damage);
     this.last = { side, quality: q, damage, shield, id: (this.last?.id || 0) + 1 };

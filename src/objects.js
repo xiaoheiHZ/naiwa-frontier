@@ -506,3 +506,193 @@ export function crane() {
   put(g, bricks(), 0.47, 0, 1.48, 0.64);
   return g;
 }
+
+// Distinct 3D item models used both in the 3D world and rendered as crisp UI thumbnails.
+export const orePalette = [
+  0xd98448, 0x3bf0d8, 0xc988ff,
+  0xd45b42, 0xffbe4d, 0xff8c42,
+  0x9ec5d8, 0x62d4ff, 0x9cf7e6,
+  0xe8b948, 0xd46bff, 0xff6bd6,
+];
+export const ingotPalette = [0xe89b52, 0xffc84d, 0x8de0ff, 0xe08cff];
+
+export function oreChunk(color, tier = 0) {
+  const g = group();
+  if (tier === 0) {
+    rock(g, 0, 0.48, 0, 0.78, 0.62, 0.72, 0x515b60).rotation.set(0.2, 0.5, 0.1);
+    const oreMat = new T.MeshStandardMaterial({
+      color,
+      metalness: 0.45,
+      roughness: 0.32,
+      emissive: color,
+      emissiveIntensity: 0.22,
+      flatShading: true,
+    });
+    for (const [x, y, z, s] of [
+      [-0.36, 0.62, 0.34, 0.28],
+      [0.32, 0.72, 0.22, 0.32],
+      [0.05, 0.92, -0.1, 0.26],
+      [-0.22, 0.42, -0.34, 0.25],
+      [0.36, 0.36, -0.26, 0.22],
+    ]) {
+      rock(g, x, y, z, s, s * 0.9, s, oreMat).rotation.set(x * 3, y * 4, z * 2);
+    }
+  } else if (tier === 1) {
+    rock(g, 0, 0.22, 0, 0.82, 0.32, 0.76, 0x455258);
+    put(g, crystal(color), 0, 0.22, 0, 0.78, 0.4);
+  } else {
+    rock(g, 0, 0.18, 0, 0.74, 0.24, 0.74, 0x3b4450);
+    const core = mesh(g, new T.OctahedronGeometry(0.62, 0), glowMat(color, 0.85), 0, 0.95, 0, 0.86, 1.32, 0.86);
+    core.rotation.y = 0.5;
+    const ring = mesh(g, new T.TorusGeometry(0.76, 0.055, 6, 24), glowMat(0xffe799, 0.8), 0, 0.92, 0);
+    ring.rotation.set(1.1, 0.4, 0.2);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + 0.4;
+      mesh(g, new T.OctahedronGeometry(0.18, 0), glowMat(color, 0.7), Math.cos(a) * 0.68, 0.62 + (i % 2) * 0.38, Math.sin(a) * 0.68);
+    }
+  }
+  return g;
+}
+
+export function ingotBar(color = 0xf4b94b) {
+  const g = group();
+  const mat = new T.MeshStandardMaterial({
+    color,
+    metalness: 0.62,
+    roughness: 0.22,
+    emissive: color,
+    emissiveIntensity: 0.24,
+    flatShading: true,
+  });
+  const barGeo = new T.CylinderGeometry(0.32, 0.44, 1.32, 4);
+  barGeo.rotateZ(Math.PI / 2);
+  barGeo.rotateX(Math.PI / 4);
+  for (const [x, y, z, ry] of [
+    [0, 0.22, 0.3, 0.08],
+    [0, 0.22, -0.32, -0.06],
+    [0, 0.62, 0, 0.14],
+  ]) {
+    const m = mesh(g, barGeo, mat, x, y, z, 1, 0.72, 0.92);
+    m.rotation.y = ry;
+  }
+  return g;
+}
+
+export function coinPile() {
+  const g = group();
+  const gold = new T.MeshStandardMaterial({
+    color: 0xffd24c,
+    metalness: 0.58,
+    roughness: 0.24,
+    emissive: 0xd98e1e,
+    emissiveIntensity: 0.24,
+  });
+  for (const [x, z, n] of [
+    [-0.36, 0.12, 5],
+    [0.34, 0.18, 4],
+    [0.02, -0.28, 6],
+  ]) {
+    for (let i = 0; i < n; i++) cyl(g, x + (i % 2) * 0.02, 0.09 + i * 0.14, z, 0.32, 0.32, 0.11, gold, 14);
+  }
+  return g;
+}
+
+export function shardCrystal() {
+  const g = group();
+  const mat = glowMat(0xc87aff, 0.9);
+  const core = mesh(g, new T.OctahedronGeometry(0.65, 0), mat, 0, 0.85, 0, 0.72, 1.38, 0.72);
+  core.rotation.y = 0.5;
+  mesh(g, new T.OctahedronGeometry(0.35, 0), glowMat(0x88f2ff, 0.8), 0.45, 0.52, 0.22, 0.7, 1.2, 0.7).rotation.z = -0.35;
+  mesh(g, new T.OctahedronGeometry(0.32, 0), glowMat(0xf4a8ff, 0.8), -0.42, 0.48, -0.18, 0.7, 1.15, 0.7).rotation.z = 0.35;
+  return g;
+}
+
+export function armorShield() {
+  const g = group();
+  const rim = new T.MeshStandardMaterial({ color: 0xdfb259, metalness: 0.55, roughness: 0.3 });
+  const plate = new T.MeshStandardMaterial({ color: 0x3b7665, metalness: 0.3, roughness: 0.45 });
+  box(g, 0, 0.85, 0, 1.05, 1.22, 0.18, plate);
+  box(g, 0, 0.85, 0.06, 1.14, 1.3, 0.08, rim);
+  box(g, 0, 0.85, 0.09, 0.9, 1.06, 0.08, plate);
+  mesh(g, new T.OctahedronGeometry(0.24, 0), glowMat(0xffe184, 0.7), 0, 0.88, 0.18);
+  return g;
+}
+
+export function speedGear() {
+  const g = group();
+  const brass = new T.MeshStandardMaterial({ color: 0xf0be52, metalness: 0.6, roughness: 0.26 });
+  const rim = mesh(g, new T.TorusGeometry(0.54, 0.14, 8, 18), brass, 0, 0.82, 0);
+  rim.rotation.y = 0.25;
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    const t = box(g, Math.cos(a) * 0.72, 0.82 + Math.sin(a) * 0.72, 0, 0.22, 0.22, 0.22, brass);
+    t.rotation.z = a;
+  }
+  mesh(g, new T.OctahedronGeometry(0.28, 0), glowMat(0x63f5dc, 0.9), 0, 0.82, 0);
+  return g;
+}
+
+export function relicModel(kind) {
+  const g = group();
+  if (kind === 'prism') {
+    mesh(g, new T.OctahedronGeometry(0.58, 0), glowMat(0x7ef7eb, 0.95), 0, 0.92, 0, 0.75, 1.4, 0.75);
+    const r1 = mesh(g, new T.TorusGeometry(0.76, 0.06, 6, 24), glowMat(0xffdc78, 0.8), 0, 0.92, 0);
+    r1.rotation.set(1.1, 0.4, 0);
+    const r2 = mesh(g, new T.TorusGeometry(0.62, 0.05, 6, 24), glowMat(0xd596ff, 0.8), 0, 0.92, 0);
+    r2.rotation.set(-0.8, 0.7, 0.4);
+  } else if (kind === 'boots') {
+    for (const s of [-1, 1]) {
+      box(g, s * 0.34, 0.48, -0.06, 0.36, 0.72, 0.38, 0x3b7665);
+      box(g, s * 0.34, 0.22, 0.18, 0.38, 0.28, 0.56, 0x865632);
+      box(g, s * 0.54, 0.64, -0.14, 0.12, 0.34, 0.44, glowMat(0xffe07a, 0.8)).rotation.x = -0.35;
+    }
+  } else if (kind === 'scope') {
+    const body = cyl(g, 0, 0.8, 0, 0.24, 0.32, 1.35, 0x3a4850, 12);
+    body.rotation.z = Math.PI / 2;
+    const lens = cyl(g, 0.68, 0.8, 0, 0.26, 0.26, 0.1, glowMat(0xffd457, 1.1), 12);
+    lens.rotation.z = Math.PI / 2;
+    for (const x of [-0.3, 0.25]) cyl(g, x, 0.8, 0, 0.33, 0.33, 0.12, 0xd9ad57, 12).rotation.z = Math.PI / 2;
+  } else {
+    const ring = cyl(g, 0, 0.78, 0, 0.68, 0.68, 0.18, 0xdca94a, 18);
+    ring.rotation.x = Math.PI / 2;
+    const face = cyl(g, 0, 0.78, 0.06, 0.56, 0.56, 0.08, 0xf7ecd0, 18);
+    face.rotation.x = Math.PI / 2;
+    box(g, 0, 0.96, 0.13, 0.12, 0.42, 0.08, glowMat(0xe85a48, 0.8));
+    box(g, 0, 0.6, 0.13, 0.12, 0.42, 0.08, 0x3c6b8c);
+  }
+  return g;
+}
+
+export function meteorModel(color = 0xff75e8) {
+  const g = group();
+  rock(g, 0, 0.52, 0, 1.15, 0.76, 1.05, 0x393444).rotation.set(0.2, 0.6, 0.1);
+  const core = put(g, crystal(color), 0, 0.48, 0, 1.15, 0.3);
+  const halo = mesh(
+    g,
+    new T.TorusGeometry(1.38, 0.065, 6, 28),
+    new T.MeshBasicMaterial({ color: 0xffe485, transparent: true, opacity: 0.75 }),
+    0,
+    0.15,
+    0,
+  );
+  halo.rotation.x = Math.PI / 2;
+  const beam = mesh(
+    g,
+    new T.CylinderGeometry(0.16, 0.68, 28, 12, 1, true),
+    new T.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.22,
+      side: T.DoubleSide,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+    0,
+    14,
+    0,
+  );
+  g.userData.halo = halo;
+  g.userData.cluster = core;
+  g.userData.beam = beam;
+  return g;
+}
