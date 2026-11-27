@@ -1,13 +1,14 @@
 import {
   T,
   group,
-  put,
   orePalette,
   ingotPalette,
   oreChunk,
   ingotBar,
   coinPile,
   shardCrystal,
+  starlightModel,
+  curioModel,
   armorShield,
   speedGear,
   relicModel,
@@ -19,9 +20,16 @@ import {
   stall,
   frog,
 } from './objects.js';
-import { mineRig, haulStation, smelterComplex, resonanceTower, treasureChest } from './scenery.js';
+import {
+  mineRig,
+  haulStation,
+  smelterComplex,
+  resonanceTower,
+  treasureChest,
+  wonderModel,
+} from './scenery.js';
+import { curios } from './rules.js';
 
-// Offscreen 3D Thumbnail Studio: renders real 3D models into crisp PNG data URLs once and disposes the GPU context.
 const cache = new Map();
 
 function buildBackdrop(top, bot) {
@@ -50,7 +58,7 @@ export function generateThumbnails() {
     renderer.toneMappingExposure = 1.15;
 
     const scene = new T.Scene();
-    const cam = new T.PerspectiveCamera(36, 1, 0.1, 40);
+    const cam = new T.PerspectiveCamera(36, 1, 0.1, 60);
     const key = new T.DirectionalLight(0xfff4d9, 2.6);
     key.position.set(4, 6, 5);
     const rim = new T.DirectionalLight(0x8be2ff, 1.25);
@@ -83,46 +91,71 @@ export function generateThumbnails() {
       bg.dispose();
     };
 
-    // 12 Ores across 4 zones (distinct silhouette per tier & color per ore)
+    // 15 Ores across 5 zones
     const oreBgs = [
       ['#594230', '#231b16'], ['#1e5b59', '#112c2e'], ['#523269', '#20152b'],
       ['#6b3328', '#291512'], ['#6e5222', '#2b1f0f'], ['#754120', '#2b190d'],
       ['#365163', '#17232c'], ['#1f5678', '#0f2536'], ['#286361', '#112c2c'],
       ['#66501f', '#291f0d'], ['#592a75', '#22122e'], ['#6e2462', '#260f24'],
+      ['#244978', '#0e1d36'], ['#18636e', '#0a2930'], ['#682b78', '#220e30'],
     ];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 15; i++) {
       renderItem('ore-' + i, oreChunk(orePalette[i], i % 3), oreBgs[i][0], oreBgs[i][1], 0.55, 0.38, 1.15);
     }
 
-    // 4 Refined Ingots
+    // 5 Refined Ingots
     const ingotBgs = [
       ['#734d28', '#2a1c0e'],
       ['#785e1e', '#2c210b'],
       ['#295975', '#102433'],
       ['#5c2d7a', '#231230'],
+      ['#1a5c78', '#0a2436'],
     ];
-    for (let z = 0; z < 4; z++) {
+    for (let z = 0; z < 5; z++) {
       renderItem('ingot-' + z, ingotBar(ingotPalette[z]), ingotBgs[z][0], ingotBgs[z][1], 0.65, 0.45, 1.2);
     }
 
-    // 4 Tiered Camp Facilities (showcase cool Tier 2/3 silhouette so players get excited!)
+    // 4 Camp Facilities
     renderItem('crew-miners', mineRig(3, 0x49f5da, 0.85), '#255c54', '#132a28', 0.65, 0.35, 1.05);
     renderItem('crew-haulers', haulStation(3, 0.9, false), '#6e4e2a', '#2b1e11', 0.6, 0.38, 1.05);
     renderItem('crew-smelter', smelterComplex(3, true, true), '#753c20', '#2e160d', 0.45, 0.34, 1.05);
     renderItem('crew-beacon', resonanceTower(3, 0x62f2e2, false).root, '#3b326e', '#191433', 0.5, 0.25, 1.02);
 
-    // 5 Skills / Equipment
+    // 4 Monumental Camp Wonders (Stage 3 preview without tall sky beam clipping framing)
+    for (const [id, top, bot] of [
+      ['grandmill', '#785a20', '#2b200c'],
+      ['sunforge', '#7a3b1c', '#2e160a'],
+      ['observatory', '#244b6e', '#0e1f33'],
+      ['sanctum', '#1f634c', '#0d2b21'],
+    ]) {
+      const m = wonderModel(id, 3);
+      m.children = m.children.filter((ch) => !(ch.geometry?.type === 'CylinderGeometry' && ch.position.y > 15));
+      renderItem('wonder-' + id, m, top, bot, 0.55, 0.3, 1.04);
+    }
+
+    // 5 Skills
     renderItem('skill-mine', pickaxe(), '#27594e', '#132925', 0.3, 0.2, 1.15);
     renderItem('skill-haul', bricks(), '#734229', '#2b1810', 0.6, 0.4, 1.18);
     renderItem('skill-speed', speedGear(), '#5d5324', '#24200f', 0.2, 0.2, 1.2);
     renderItem('skill-gun', rifle(), '#2c4c5c', '#13222b', 1.15, 0.24, 1.18);
     renderItem('skill-armor', armorShield(), '#2a5943', '#13291f', 0.3, 0.16, 1.2);
 
-    // 4 Relics
+    // 6 Relics
     renderItem('relic-prism', relicModel('prism'), '#225961', '#10262b', 0.4, 0.25, 1.18);
     renderItem('relic-boots', relicModel('boots'), '#2d5c42', '#13291d', 0.55, 0.25, 1.18);
     renderItem('relic-scope', relicModel('scope'), '#664a24', '#261b0e', 0.5, 0.2, 1.18);
     renderItem('relic-magnet', relicModel('magnet'), '#634f24', '#261e0e', 0.2, 0.18, 1.22);
+    renderItem('relic-foundry', relicModel('foundry'), '#703820', '#2b150c', 0.45, 0.28, 1.15);
+    renderItem('relic-crest', relicModel('crest'), '#522a70', '#1f102e', 0.3, 0.18, 1.18);
+
+    // 8 Collectible Curios
+    const curioBgs = [
+      ['#755a1c', '#2b200a'], ['#2e4d6e', '#111e2e'], ['#78321e', '#2e120a'], ['#5c2e6b', '#221029'],
+      ['#1e6352', '#0c2922'], ['#542e75', '#1f102e'], ['#255878', '#0e2433'], ['#1b4d70', '#0b1e30'],
+    ];
+    curios.forEach((c, idx) => {
+      renderItem(c.id, curioModel(c.id), curioBgs[idx][0], curioBgs[idx][1], 0.45, 0.28, 1.18);
+    });
 
     // 4 Frog Outfits
     const skinBgs = [
@@ -138,6 +171,7 @@ export function generateThumbnails() {
     // Misc Icons
     renderItem('misc-gold', coinPile(), '#73581d', '#2b200a', 0.5, 0.45, 1.2);
     renderItem('misc-shard', shardCrystal(), '#592e78', '#221130', 0.4, 0.25, 1.18);
+    renderItem('misc-starlight', starlightModel(), '#2a3d7a', '#111936', 0.4, 0.25, 1.15);
     renderItem('misc-chest', treasureChest(), '#6e4e22', '#2b1e0c', 0.55, 0.35, 1.18);
     const met = meteorModel(0xff75e8);
     if (met.userData.beam) met.remove(met.userData.beam);

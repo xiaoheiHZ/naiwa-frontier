@@ -784,3 +784,120 @@ export function siteMarker(color = 0xffe08a) {
   g.userData.ring = ring;
   return g;
 }
+
+// =========================================================================
+// 4 Monumental 3D Camp Wonders (3 visible construction stages!)
+// =========================================================================
+export function wonderModel(id, stage = 3) {
+  const g = group();
+  const gold = new T.MeshStandardMaterial({ color: 0xf4c44e, metalness: 0.58, roughness: 0.26 });
+  const marble = 0xe8e2cf;
+  const emerald = 0x268a6b;
+  if (id === 'grandmill') {
+    // Stage 1: heavy stone watermill foundation
+    box(g, 0, 0.7, 0, 4.4, 1.4, 3.6, 0x7b7f76);
+    if (stage >= 2) {
+      box(g, 0, 2.7, 0, 3.8, 2.7, 3.1, marble);
+      const gear1 = group();
+      gear1.position.set(0, 2.3, 1.75);
+      mesh(gear1, new T.TorusGeometry(1.55, 0.18, 6, 18), gold, 0, 0, 0);
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        box(gear1, Math.cos(a) * 1.72, Math.sin(a) * 1.72, 0, 0.32, 0.32, 0.32, gold).rotation.z = a;
+      }
+      gear1.userData.motion = 'spinZ';
+      g.add(gear1);
+    }
+    if (stage >= 3) {
+      cyl(g, 0, 4.9, 0, 0.25, 2.75, 1.9, gold, 8);
+      const crown = mesh(g, new T.OctahedronGeometry(0.62, 0), glowMat(0xffe169, 1.35), 0, 6.25, 0);
+      crown.userData.motion = 'spinY';
+      const l = new T.PointLight(0xffd25c, 22, 22, 1.6);
+      l.position.set(0, 5.8, 1.5);
+      g.add(l);
+    }
+  } else if (id === 'sunforge') {
+    cyl(g, 0, 0.5, 0, 2.8, 3.2, 1.0, 0x454045, 8);
+    if (stage >= 2) {
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        cyl(g, Math.cos(a) * 2.1, 2.1, Math.sin(a) * 2.1, 0.34, 0.44, 2.6, 0x585258, 6);
+        mesh(g, new T.OctahedronGeometry(0.32, 0), glowMat(0xff7724, 1.4), Math.cos(a) * 2.1, 3.65, Math.sin(a) * 2.1);
+      }
+      cyl(g, 0, 1.45, 0, 1.35, 1.55, 0.9, 0x3b3336, 8);
+      cyl(g, 0, 1.95, 0, 1.15, 1.15, 0.16, glowMat(0xff8e36, 1.65), 10);
+    }
+    if (stage >= 3) {
+      const sun = group();
+      sun.position.set(0, 4.5, 0);
+      mesh(sun, new T.IcosahedronGeometry(0.95, 1), glowMat(0xffb838, 1.5), 0, 0, 0);
+      const r1 = mesh(sun, new T.TorusGeometry(1.75, 0.11, 6, 26), gold, 0, 0, 0);
+      r1.rotation.x = Math.PI / 3;
+      sun.userData.motion = 'spinY';
+      g.add(sun);
+      const l = new T.PointLight(0xff9238, 28, 24, 1.5);
+      l.position.set(0, 4.5, 0);
+      g.add(l);
+    }
+  } else if (id === 'observatory') {
+    cyl(g, 0, 0.6, 0, 2.6, 3.0, 1.2, 0x7d8078, 10);
+    if (stage >= 2) {
+      cyl(g, 0, 2.6, 0, 2.25, 2.45, 3.0, marble, 10);
+      mesh(g, new T.SphereGeometry(2.3, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0x3c6978, 0, 4.05, 0);
+      const scope = cyl(g, 0.65, 5.2, 0.9, 0.28, 0.42, 3.1, gold, 10);
+      scope.rotation.set(0.72, 0, -0.42);
+    }
+    if (stage >= 3) {
+      const ast = group();
+      ast.position.set(0, 6.75, 0);
+      const r1 = mesh(ast, new T.TorusGeometry(1.45, 0.08, 6, 24), gold, 0, 0, 0);
+      r1.rotation.x = 1.1;
+      const r2 = mesh(ast, new T.TorusGeometry(1.1, 0.07, 6, 24), glowMat(0x7af4ff, 1.2), 0, 0, 0);
+      r2.rotation.y = 0.8;
+      mesh(ast, new T.OctahedronGeometry(0.42, 0), glowMat(0xff94f7, 1.4), 0, 0, 0);
+      ast.userData.motion = 'spinY';
+      g.add(ast);
+      const l = new T.PointLight(0x7cf5ff, 22, 24, 1.6);
+      l.position.set(0, 6.8, 0);
+      g.add(l);
+    }
+  } else {
+    // Emerald Frog King Sanctum!
+    box(g, 0, 0.45, 0, 6.2, 0.9, 5.2, marble);
+    box(g, 0, 1.0, 0, 5.2, 0.35, 4.2, gold);
+    if (stage >= 2) {
+      for (const x of [-2.1, -0.7, 0.7, 2.1])
+        for (const z of [-1.6, 1.6]) cyl(g, x, 2.8, z, 0.26, 0.3, 3.4, emerald, 8);
+      box(g, 0, 4.65, 0, 5.4, 0.45, 4.4, gold);
+    }
+    if (stage >= 3) {
+      cyl(g, 0, 5.95, 0, 0.3, 3.1, 2.3, emerald, 6);
+      const orb = group();
+      orb.position.set(0, 7.8, 0);
+      mesh(orb, new T.OctahedronGeometry(0.82, 0), glowMat(0x52ffcf, 1.5), 0, 0, 0, 0.85, 1.45, 0.85);
+      mesh(orb, new T.TorusGeometry(1.35, 0.09, 6, 24), gold, 0, 0, 0).rotation.x = Math.PI / 2.5;
+      orb.userData.motion = 'spinY';
+      g.add(orb);
+      const beam = mesh(
+        g,
+        new T.CylinderGeometry(0.28, 0.95, 40, 12, 1, true),
+        new T.MeshBasicMaterial({
+          color: 0xffe478,
+          transparent: true,
+          opacity: 0.22,
+          side: T.DoubleSide,
+          depthWrite: false,
+          blending: T.AdditiveBlending,
+        }),
+        0,
+        28,
+        0,
+      );
+      g.add(beam);
+      const l = new T.PointLight(0x7ef7d4, 30, 28, 1.5);
+      l.position.set(0, 7.8, 0);
+      g.add(l);
+    }
+  }
+  return g;
+}

@@ -1,4 +1,5 @@
-import { enemyStats, playerStats, zones } from './rules.js';
+import { enemyStats, playerStats, riftEnemyStats, getZone } from './rules.js';
+
 export function applyPeerState(d, update) {
   if (
     update?.mode !== 'online' ||
@@ -43,22 +44,37 @@ export function applyPeerState(d, update) {
     : null;
   return true;
 }
+
 export class Duel {
   constructor(s, mode, index = 0) {
     this.mode = mode;
-    this.index = index;
+    this.index = index; // guardian index (0..2) for 'pve', or floor (1+) for 'rift'
     this.round = 1;
     this.turn = 0;
     this.winner = null;
     this.last = null;
-    const a = mode === 'pve' ? playerStats(s) : { hp: 85, attack: 23 },
-      b = mode === 'pve' ? enemyStats(s, index) : { ...a };
-    this.names =
-      mode === 'pve' ? ['巡林矿工', zones[s.zone].enemies[index]] : ['青队奶蛙', '赤队奶蛙'];
+    const isPvE = mode === 'pve' || mode === 'rift';
+    const a = isPvE ? playerStats(s) : { hp: 85, attack: 23 };
+    let b;
+    let enemyName;
+    if (mode === 'rift') {
+      const re = riftEnemyStats(s, index);
+      b = { hp: re.hp, attack: re.attack };
+      enemyName = re.name;
+    } else if (mode === 'pve') {
+      b = enemyStats(s, index);
+      enemyName = getZone(s.zone).enemies[index];
+    } else {
+      b = { ...a };
+      enemyName = '赤队奶蛙';
+    }
+    this.names = isPvE ? ['巡林矿工', enemyName] : ['青队奶蛙', enemyName];
     this.hp = [a.hp, b.hp];
     this.max = [...this.hp];
     this.atk = [a.attack, b.attack];
-    this.critBonus = mode === 'pve' ? 0.15 * (s.relics?.scope || 0) : 0;
+    this.critBonus = isPvE
+      ? 0.15 * (s.relics?.scope || 0) + 0.25 * (s.constellations?.riftblade || 0)
+      : 0;
     this.shield = [true, true];
     this.guarded = [false, false];
   }

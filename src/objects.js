@@ -513,8 +513,9 @@ export const orePalette = [
   0xd45b42, 0xffbe4d, 0xff8c42,
   0x9ec5d8, 0x62d4ff, 0x9cf7e6,
   0xe8b948, 0xd46bff, 0xff6bd6,
+  0xa6e1ff, 0x52fff5, 0xff9ef7,
 ];
-export const ingotPalette = [0xe89b52, 0xffc84d, 0x8de0ff, 0xe08cff];
+export const ingotPalette = [0xe89b52, 0xffc84d, 0x8de0ff, 0xe08cff, 0x76f7ff];
 
 export function oreChunk(color, tier = 0) {
   const g = group();
@@ -652,6 +653,15 @@ export function relicModel(kind) {
     const lens = cyl(g, 0.68, 0.8, 0, 0.26, 0.26, 0.1, glowMat(0xffd457, 1.1), 12);
     lens.rotation.z = Math.PI / 2;
     for (const x of [-0.3, 0.25]) cyl(g, x, 0.8, 0, 0.33, 0.33, 0.12, 0xd9ad57, 12).rotation.z = Math.PI / 2;
+  } else if (kind === 'foundry') {
+    box(g, 0, 0.45, 0, 1.0, 0.72, 0.78, 0x5a4c47);
+    box(g, 0, 0.45, 0.42, 0.65, 0.42, 0.1, glowMat(0xff7824, 1.25));
+    const ring = mesh(g, new T.TorusGeometry(0.55, 0.08, 6, 20), glowMat(0xffcf54, 0.9), 0, 1.05, 0);
+    ring.rotation.x = 0.7;
+  } else if (kind === 'crest') {
+    box(g, 0, 0.82, 0, 0.92, 1.15, 0.16, 0x4b2a66);
+    box(g, 0, 0.82, 0.06, 1.02, 1.24, 0.08, 0xf2c04c);
+    mesh(g, new T.OctahedronGeometry(0.32, 0), glowMat(0xff6ef0, 1.2), 0, 0.85, 0.16);
   } else {
     const ring = cyl(g, 0, 0.78, 0, 0.68, 0.68, 0.18, 0xdca94a, 18);
     ring.rotation.x = Math.PI / 2;
@@ -659,6 +669,63 @@ export function relicModel(kind) {
     face.rotation.x = Math.PI / 2;
     box(g, 0, 0.96, 0.13, 0.12, 0.42, 0.08, glowMat(0xe85a48, 0.8));
     box(g, 0, 0.6, 0.13, 0.12, 0.42, 0.08, 0x3c6b8c);
+  }
+  return g;
+}
+
+export function starlightModel() {
+  const g = group();
+  const gold = glowMat(0xffe478, 1.25);
+  mesh(g, new T.OctahedronGeometry(0.58, 0), gold, 0, 0.88, 0, 0.42, 1.35, 0.42);
+  mesh(g, new T.OctahedronGeometry(0.58, 0), gold, 0, 0.88, 0, 1.35, 0.42, 0.42);
+  mesh(g, new T.OctahedronGeometry(0.58, 0), gold, 0, 0.88, 0, 0.42, 0.42, 1.35);
+  const ring = mesh(g, new T.TorusGeometry(0.84, 0.05, 6, 24), glowMat(0x7ef7ff, 1.0), 0, 0.88, 0);
+  ring.rotation.set(0.9, 0.5, 0.2);
+  return g;
+}
+
+export function curioModel(id) {
+  const g = group();
+  const gold = new T.MeshStandardMaterial({ color: 0xf4c44e, metalness: 0.62, roughness: 0.24 });
+  if (id === 'curio-seal') {
+    box(g, 0, 0.28, 0, 0.92, 0.42, 0.92, gold);
+    cyl(g, 0, 0.78, 0, 0.3, 0.36, 0.62, 0x298f6d, 8);
+    mesh(g, new T.SphereGeometry(0.28, 10, 8), gold, 0, 1.15, 0);
+  } else if (id === 'curio-watch') {
+    const c = cyl(g, 0, 0.78, 0, 0.62, 0.62, 0.18, 0xcad9e6, 18);
+    c.rotation.x = Math.PI / 2;
+    const f = cyl(g, 0, 0.78, 0.06, 0.5, 0.5, 0.08, glowMat(0x9ce2ff, 0.55), 18);
+    f.rotation.x = Math.PI / 2;
+    mesh(g, new T.TorusGeometry(0.18, 0.04, 6, 14), gold, 0, 1.48, 0);
+  } else if (id === 'curio-core') {
+    rock(g, 0, 0.75, 0, 0.74, 0.78, 0.72, 0x3b2c2a);
+    mesh(g, new T.IcosahedronGeometry(0.54, 0), glowMat(0xff6229, 1.4), 0, 0.75, 0);
+  } else if (id === 'curio-pinecone') {
+    const cols = [0xff7eb3, 0xffd166, 0x52f2c5, 0x70b5ff, 0xc988ff];
+    for (let i = 0; i < 5; i++) {
+      cyl(g, 0, 0.28 + i * 0.22, 0, 0.48 - i * 0.08, 0.22 + (4 - i) * 0.06, 0.28, glowMat(cols[i], 0.55), 7);
+    }
+  } else if (id === 'curio-lamp') {
+    cyl(g, 0, 0.22, 0, 0.42, 0.5, 0.22, gold, 8);
+    cyl(g, 0, 0.74, 0, 0.34, 0.34, 0.76, glowMat(0x4bf7c8, 1.25), 8);
+    cyl(g, 0, 1.24, 0, 0.12, 0.48, 0.32, gold, 8);
+  } else if (id === 'curio-lens') {
+    const r = mesh(g, new T.TorusGeometry(0.56, 0.1, 8, 22), gold, 0, 0.84, 0);
+    r.rotation.y = 0.2;
+    const glass = cyl(g, 0, 0.84, 0, 0.5, 0.5, 0.08, glowMat(0xc87aff, 0.95), 18);
+    glass.rotation.x = Math.PI / 2;
+  } else if (id === 'curio-crown') {
+    cyl(g, 0, 0.48, 0, 0.62, 0.54, 0.32, 0x8be0ff, 12);
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      mesh(g, new T.ConeGeometry(0.16, 0.56, 4), glowMat(0xb8f3ff, 0.95), Math.cos(a) * 0.52, 0.84, Math.sin(a) * 0.52);
+    }
+  } else {
+    mesh(g, new T.OctahedronGeometry(0.55, 0), glowMat(0x62f5ff, 1.35), 0, 0.88, 0);
+    const r1 = mesh(g, new T.TorusGeometry(0.76, 0.06, 6, 22), glowMat(0xff94f7, 1.0), 0, 0.88, 0);
+    r1.rotation.set(1.0, 0.5, 0);
+    const r2 = mesh(g, new T.TorusGeometry(0.76, 0.06, 6, 22), glowMat(0xffe178, 1.0), 0, 0.88, 0);
+    r2.rotation.set(-0.9, -0.4, 0.6);
   }
   return g;
 }

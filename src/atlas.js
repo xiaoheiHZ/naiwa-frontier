@@ -1,6 +1,6 @@
 import { FIELD, CAVE, caveSites, sites, trails, caveTrails, height, river, riverWidth } from './terrain.js';
 import { seed } from './objects.js';
-const paper = ['#b5b888', '#c9ad82', '#c8d5c3', '#b9aab3'];
+const paper = ['#b5b888', '#c9ad82', '#c8d5c3', '#b9aab3', '#92adc4'];
 const charts = new Map();
 function line(ctx, points) {
   ctx.beginPath();

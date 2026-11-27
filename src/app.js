@@ -1,8 +1,15 @@
 import {
   zones,
+  allZones,
+  getZone,
   skills,
+  skillCap,
   crews,
   relics,
+  wonders,
+  constellations,
+  expeditions,
+  curios,
   milestones,
   qualities,
   qualityLabels,
@@ -13,7 +20,11 @@ import {
   price,
   crewPrice,
   relicPrice,
+  constellationCost,
   totalCrews,
+  completedWonders,
+  codexMult,
+  riftMult,
   globalMult,
   feverActive,
   feverReady,
@@ -40,6 +51,13 @@ import {
   queueSmelt,
   stokeSmelter,
   collectIngots,
+  canBuildWonder,
+  buildWonder,
+  startExpedition,
+  claimExpedition,
+  riftEnemyStats,
+  riftReward,
+  buyConstellation,
   forage,
   guideStep,
   ensureOrders,
@@ -51,6 +69,7 @@ import {
   claimMilestone,
   unclaimedCount,
   canPrestige,
+  prestigeStarlightGain,
   prestige,
   sell,
   sellIngot,
@@ -80,7 +99,9 @@ try {
     state = restore(JSON.parse(raw));
     const seconds = (Date.now() - state.stamp) / 1000;
     const result = work(state, seconds);
-    if (seconds > 30 && (result.cycles || result.coins || result.items || result.smelted)) offline = result;
+    if (seconds > 30 && (result.cycles || result.coins || result.items || result.smelted || result.expReady)) {
+      offline = result;
+    }
   }
 } catch {
   loadNote = '存档读取失败，当前使用新档';
@@ -95,6 +116,7 @@ if (state.hotIngot < 0) state.hotIngot = state.zone;
 let world = null;
 let worldReady = false;
 let screen = '';
+let smeltZonePick = null;
 let nearSite = null;
 let nearWild = null;
 let nearMeteor = null;
@@ -123,19 +145,20 @@ let meteorTimer = 25;
 let helpSubdued = false;
 
 const packLink = (code) => location.href.split('#')[0] + '#join=' + code;
-const formatOre = (id) => zones[Math.floor(id / 3)].ore[id % 3];
+const formatOre = (id) => getZone(Math.floor(id / 3)).ore[id % 3];
 const badge = (id) => '<span class="tagIcon">' + icon(id) + '</span>';
 const thumb = (id, cls = '') => {
   const src = getThumb(id);
   return src ? '<img class="thumb3d ' + cls + '" src="' + src + '" alt="">' : badge('gem');
 };
-const btn = (action, label, cls = 'secondary', disabled = false) =>
+const btn = (action, label, cls = 'secondary', disabled = false, attrs = '') =>
   '<button class="' +
   cls +
   '" data-action="' +
   action +
   '" ' +
-  (disabled ? 'disabled' : '') +
+  attrs +
+  (disabled ? ' disabled' : '') +
   '>' +
   label +
   '</button>';
@@ -153,6 +176,12 @@ const row = (lead, name, note, control = '', extraCls = '') =>
   '</div>';
 const bar = (v, max) => Math.max(0, Math.min(100, (v / Math.max(1e-6, max)) * 100)) + '%';
 const pct = (v) => Math.round(Math.max(0, Math.min(1, v)) * 100) + '%';
+const fmtTime = (sec) => {
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return m > 0 ? m + '分' + String(r).padStart(2, '0') + '秒' : r + '秒';
+};
 
 // Expressive Web Audio synthesizer
 let audio;
@@ -203,7 +232,7 @@ function toast(s) {
   el.textContent = s;
   el.classList.add('show');
   clearTimeout(notificationTimer);
-  notificationTimer = setTimeout(() => el.classList.remove('show'), 2700);
+  notificationTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }
 
 function popText(text, cls = 'gold', pos = null) {
@@ -239,6 +268,10 @@ function readyOrdersCount() {
   }).length;
 }
 
+function expIsReady() {
+  return Boolean(state.expedition && state.expedition.elapsed >= state.expedition.duration);
+}
+
 function updateHudBadges() {
   const orderReady = readyOrdersCount() + unclaimedCount(state);
   const ordDot = $('btnOrders')?.querySelector('.badgeDot');
@@ -247,13 +280,21 @@ function updateHudBadges() {
   const hopperAlert =
     (state.hoppers?.mine || 0) >= Math.max(2, Math.floor(mineHopperCap(state) * 0.6)) ||
     (state.hoppers?.haul || 0) >= Math.max(15, Math.floor(haulHopperCap(state) * 0.6));
+  const wonderReady = Object.keys(wonders).some((id) => canBuildWonder(state, id));
   const canHire = Object.keys(crews).some((k) => state.crews[k] < crews[k].max && state.gold >= crewPrice(state, k));
   const campDot = $('btnCamp')?.querySelector('.badgeDot');
-  if (campDot) campDot.hidden = !(hopperAlert || (totalCrews(state) < 4 && canHire));
+  if (campDot) campDot.hidden = !(hopperAlert || wonderReady || expIsReady() || (totalCrews(state) < 4 && canHire));
 
-  const smeltAlert = (state.smelt?.ready || 0) > 0 || ((state.smelt?.queue || 0) === 0 && (state.bag[state.zone * 3] || 0) >= 3);
+  const smeltAlert =
+    (state.smelt?.ready || 0) > 0 || ((state.smelt?.queue || 0) === 0 && (state.bag[state.zone * 3] || 0) >= 3);
   const smDot = $('btnSmelt')?.querySelector('.badgeDot');
   if (smDot) smDot.hidden = !smeltAlert;
+
+  const starBuyable = Object.keys(constellations).some(
+    (k) => (state.constellations?.[k] || 0) < constellations[k].max && (state.starlight || 0) >= constellationCost(state, k),
+  );
+  const bagDot = $('btnBag')?.querySelector('.badgeDot');
+  if (bagDot) bagDot.hidden = !starBuyable;
 }
 
 function wallet() {
@@ -264,6 +305,12 @@ function wallet() {
   $('shards').textContent = fmt(state.shards);
   $('rank').textContent = 'Lv.' + lv;
   $('xpFill').style.width = bar(state.xp - prevXp, nextXp - prevXp);
+
+  const sp = $('starPill');
+  if (sp) {
+    sp.hidden = !(state.starlight > 0 || state.charters > 0);
+    $('starlight').textContent = fmt(state.starlight || 0);
+  }
 
   const mult = globalMult(state);
   const mb = $('multBadge');
@@ -290,13 +337,16 @@ function wallet() {
 }
 
 function regionUI() {
+  const z = getZone(state.zone);
   $('regionName').textContent = duel
-    ? duel.mode === 'pve'
-      ? zones[state.zone].enemies[duel.index]
-      : '林间竞技场'
+    ? duel.mode === 'rift'
+      ? '无尽裂隙 · 第 ' + duel.index + ' 层'
+      : duel.mode === 'pve'
+        ? z.enemies[duel.index]
+        : '林间竞技场'
     : world?.cavern
-      ? zones[state.zone].name + ' · 矿洞'
-      : zones[state.zone].name;
+      ? z.name + ' · 矿洞'
+      : z.name;
 }
 
 let currentGuideAction = '';
@@ -317,7 +367,6 @@ function guideUI() {
       wrap.dataset.k = g.thumb + (imgSrc ? '1' : '0');
     }
   }
-  // Auto-align 3D golden ground breadcrumb trail with current objective (or active meteor!).
   if (worldReady && !duel) {
     if (world.meteor) world.setGuide('meteor');
     else if (g.target) world.setGuide(g.target);
@@ -328,76 +377,87 @@ function guideUI() {
 function worklineUI() {
   const core = $('workCore');
   if (!core) return;
-  if (!state.job) {
-    core.innerHTML =
-      '<button class="workBtn" data-action="quick-mine">' +
-      icon('pick', 14) +
-      ' 开始采矿</button>' +
-      '<button class="workBtn haul" data-action="quick-haul">' +
-      icon('brick', 14) +
-      ' 去搬砖</button>';
-  } else {
-    const isMine = state.job === 'mine';
-    core.innerHTML =
-      '<span>' +
-      icon(isMine ? 'pick' : 'brick', 15) +
-      '</span><b>' +
-      (isMine ? '采矿中' : '搬砖中') +
-      '</b><span class="meter"><i id="jobMeter" style="width:' +
-      pct(state.progress / duration(state)) +
-      '"></i></span>' +
-      '<button class="workBtn boost" data-action="boost" title="鼓劲加速并充能共振（F）">' +
-      icon('bolt', 14) +
-      ' 鼓劲 [F]</button>' +
-      '<button class="workBtn ghost" data-action="switch-job" title="切换采矿/搬砖">' +
-      icon(isMine ? 'brick' : 'pick', 14) +
-      '</button>' +
-      '<button class="workBtn ghost" data-action="stop" title="暂停作业">' +
-      icon('pause', 13) +
-      '</button>';
+  const modeKey = state.job || 'idle';
+  if (core.dataset.mode !== modeKey) {
+    core.dataset.mode = modeKey;
+    if (!state.job) {
+      core.innerHTML =
+        '<button class="workBtn" data-action="quick-mine">' +
+        icon('pick', 14) +
+        ' 开始采矿</button>' +
+        '<button class="workBtn haul" data-action="quick-haul">' +
+        icon('brick', 14) +
+        ' 去搬砖</button>';
+    } else {
+      const isMine = state.job === 'mine';
+      core.innerHTML =
+        '<span>' +
+        icon(isMine ? 'pick' : 'brick', 15) +
+        '</span><b>' +
+        (isMine ? '采矿中' : '搬砖中') +
+        '</b><span class="meter"><i id="jobMeter" style="width:' +
+        pct(state.progress / duration(state)) +
+        '"></i></span>' +
+        '<button class="workBtn boost" data-action="boost" title="鼓劲加速并充能共振（F）">' +
+        icon('bolt', 14) +
+        ' 鼓劲 [F]</button>' +
+        '<button class="workBtn ghost" data-action="switch-job" title="切换采矿/搬砖">' +
+        icon(isMine ? 'brick' : 'pick', 14) +
+        '</button>' +
+        '<button class="workBtn ghost" data-action="stop" title="暂停作业">' +
+        icon('pause', 13) +
+        '</button>';
+    }
   }
   semiAlertsUI();
   feverUI();
 }
 
+// CLICK-PROOF: Never replaces button DOM nodes — only toggles .hidden and updates textContent!
 function semiAlertsUI() {
-  const el = $('semiAlerts');
-  if (!el) return;
-  const btns = [];
   const mHop = state.hoppers?.mine || 0;
   const hHop = state.hoppers?.haul || 0;
   const smReady = state.smelt?.ready || 0;
-  if (mHop >= Math.max(2, Math.floor(mineHopperCap(state) * 0.45))) {
-    btns.push('<button class="workBtn collect" data-action="harvest-mine">📦 收矿 ×' + mHop + ' (+35%)</button>');
+
+  const bMine = $('alertMine');
+  if (bMine) {
+    const show = mHop >= Math.max(2, Math.floor(mineHopperCap(state) * 0.45));
+    bMine.hidden = !show;
+    if (show) {
+      const bonus = 35 + 15 * (state.constellations?.hoard || 0);
+      bMine.textContent = '📦 收矿 ×' + mHop + ' (+' + bonus + '%)';
+    }
   }
-  if (hHop >= Math.max(15, Math.floor(haulHopperCap(state) * 0.45))) {
-    btns.push('<button class="workBtn collectGold" data-action="harvest-haul">💰 领赏 +' + fmt(Math.round(hHop * 1.3)) + '</button>');
+  const bHaul = $('alertHaul');
+  if (bHaul) {
+    const show = hHop >= Math.max(15, Math.floor(haulHopperCap(state) * 0.45));
+    bHaul.hidden = !show;
+    if (show) {
+      const bonus = 1.3 + 0.15 * (state.constellations?.hoard || 0);
+      bHaul.textContent = '💰 领赏 +' + fmt(Math.round(hHop * bonus));
+    }
   }
-  if (smReady > 0) {
-    btns.push('<button class="workBtn collectGold" data-action="collect-ingots">🔥 取锭 ×' + smReady + '</button>');
+  const bIngot = $('alertIngot');
+  if (bIngot) {
+    bIngot.hidden = smReady <= 0;
+    if (smReady > 0) bIngot.textContent = '🔥 取锭 ×' + smReady;
   }
-  const html = btns.join('');
-  if (el.dataset.h !== html) {
-    el.innerHTML = html;
-    el.dataset.h = html;
+  const bExp = $('alertExp');
+  if (bExp) {
+    const ready = expIsReady();
+    bExp.hidden = !ready;
+    if (ready) bExp.textContent = '🧭 远征凯旋！领宝箱';
   }
 }
 
+// CLICK-PROOF: Persistent DOM nodes for Fever button and progress bar!
 function feverUI() {
-  const wrap = $('feverWrap');
-  if (!wrap) return;
-  if (feverReady(state)) {
-    const html = '<button class="workBtn feverGo" data-action="trigger-fever">🔥 引爆狂热 2.5×</button>';
-    if (wrap.dataset.mode !== 'ready') {
-      wrap.innerHTML = html;
-      wrap.dataset.mode = 'ready';
-    }
-    return;
-  }
-  if (wrap.dataset.mode !== 'bar') {
-    wrap.innerHTML = '<span class="feverLabel" id="feverLabel"></span><span class="feverMeter"><i id="feverFill"></i></span>';
-    wrap.dataset.mode = 'bar';
-  }
+  const ready = feverReady(state);
+  const triggerBtn = $('feverTriggerBtn');
+  const box = $('feverBox');
+  if (triggerBtn) triggerBtn.hidden = !ready;
+  if (box) box.hidden = ready;
+  if (ready) return;
   const fill = $('feverFill'),
     lbl = $('feverLabel');
   if (!fill || !lbl) return;
@@ -410,13 +470,72 @@ function feverUI() {
   }
 }
 
+// CLICK-PROOF: Updates live numbers & affordability inside open modals IN-PLACE without ever tearing down buttons!
+function syncOpenModal() {
+  if (!modal.open || !screen) return;
+  const sm = $('smeltProg');
+  if (sm && state.smelt.queue > 0) sm.style.width = pct(state.smelt.progress / smeltDuration(state));
+  const sq = $('smeltQueueText');
+  if (sq) sq.textContent = '正在冶炼「' + getZone(state.smelt.zone).ingot + '」· 剩余 ' + (state.smelt.queue || 0) + ' 块';
+  const ep = $('liveExpProg');
+  if (ep && state.expedition) {
+    ep.style.width = bar(state.expedition.elapsed, state.expedition.duration);
+    const et = $('liveExpTime');
+    if (et) {
+      et.textContent =
+        state.expedition.elapsed >= state.expedition.duration
+          ? '已凯旋！点击下方按钮领取战利品'
+          : '剩余 ' + fmtTime(state.expedition.duration - state.expedition.elapsed);
+    }
+    const eb = $('liveExpClaim');
+    if (eb) eb.disabled = !expIsReady();
+  }
+  const r = rates(state);
+  const cg = $('liveCampGold');
+  if (cg) cg.textContent = '+' + (r.goldPerSec >= 10 ? fmt(r.goldPerSec) : r.goldPerSec.toFixed(1)) + '/秒';
+  const co = $('liveCampOre');
+  if (co) co.textContent = '+' + r.orePerSec.toFixed(2) + '/秒';
+  const mh = $('liveMineHop');
+  if (mh) mh.textContent = (state.hoppers?.mine || 0) + '/' + mineHopperCap(state);
+  const hh = $('liveHaulHop');
+  if (hh) hh.textContent = fmt(state.hoppers?.haul || 0) + '/' + fmt(haulHopperCap(state));
+
+  // Dynamically enable/disable cost-tagged buttons in-place without recreating DOM nodes!
+  modal.querySelectorAll('button[data-cost-gold]').forEach((b) => {
+    const cost = Number(b.dataset.costGold);
+    const can = state.gold >= cost;
+    if (b.disabled === can) {
+      b.disabled = !can;
+      b.classList.toggle('primary', can);
+      b.classList.toggle('secondary', !can);
+    }
+  });
+  modal.querySelectorAll('button[data-cost-shards]').forEach((b) => {
+    const cost = Number(b.dataset.costShards);
+    const can = state.shards >= cost;
+    if (b.disabled === can) {
+      b.disabled = !can;
+      b.classList.toggle('primary', can);
+      b.classList.toggle('secondary', !can);
+    }
+  });
+  modal.querySelectorAll('button[data-cost-star]').forEach((b) => {
+    const cost = Number(b.dataset.costStar);
+    const can = (state.starlight || 0) >= cost;
+    if (b.disabled === can) {
+      b.disabled = !can;
+      b.classList.toggle('primary', can);
+      b.classList.toggle('secondary', !can);
+    }
+  });
+}
+
 function progressUI() {
   const m = $('jobMeter');
   if (m && state.job) m.style.width = pct(state.progress / duration(state));
-  const sm = $('smeltProg');
-  if (sm && state.smelt.queue > 0) sm.style.width = pct(state.smelt.progress / smeltDuration(state));
   semiAlertsUI();
   feverUI();
+  syncOpenModal();
 }
 
 function onHud(siteId, wild, meteor) {
@@ -459,7 +578,7 @@ function onHud(siteId, wild, meteor) {
   else if (siteId === 'forge' && (state.smelt?.ready || 0) > 0) actionText = '收取精炼金锭 ×' + state.smelt.ready;
   else if (siteId.startsWith('vein')) {
     const idx = Number(siteId.slice(-1));
-    actionText = '定向开采 ' + zones[state.zone].ore[idx] + '（耗 ' + (idx + 1) + ' 勘探点）';
+    actionText = '定向开采 ' + getZone(state.zone).ore[idx] + '（耗 ' + (idx + 1) + ' 勘探点）';
   }
   el.querySelector('span').textContent = s.name + ' · ' + actionText;
 }
@@ -474,7 +593,11 @@ function onForage(kind, screenPos) {
       'crit',
       screenPos,
     );
-    toast('成功敲碎彩虹流星陨晶！收获巨量稀有矿与战利晶片！');
+    toast(
+      '敲碎彩虹流星！收获稀有矿与战利晶片' +
+        (res.starlight ? ' +' + res.starlight + ' 星辉' : '') +
+        (res.curio ? ' · ✨ 发现奇珍「' + res.curio.name + '」!' : ''),
+    );
   } else if (res.kind === 'chest') {
     playCoin();
     popText(
@@ -490,7 +613,7 @@ function onForage(kind, screenPos) {
       screenPos,
     );
   }
-  if (feverReady(state)) toast('共振槽已满 100%！点击底部「🔥 引爆狂热」释放 2.5× 收益！');
+  if (feverReady(state)) toast('共振槽已满 100%！点击左下角「🔥 引爆狂热」释放 2.5× 收益！');
   if (level(state) > prevLv) {
     chord([523.25, 659.25, 783.99, 1046.5], 0.06, 0.042);
     world?.celebrate(0x9ff5c4, 22);
@@ -500,7 +623,6 @@ function onForage(kind, screenPos) {
   wallet();
   guideUI();
   feverUI();
-  if (modal.open && ['orders', 'bag', 'milestones', 'profile', 'smelt'].includes(screen)) openPanel(screen);
 }
 
 function onUse(siteId) {
@@ -579,9 +701,9 @@ function doHarvestMine() {
   const res = collectMineHopper(state);
   if (!res) return;
   chord([587.33, 783.99, 1046.5], 0.045, 0.042);
-  world?.celebrate(zones[state.zone].gem, 24);
+  world?.celebrate(getZone(state.zone).gem, 24);
   world?.syncCamp(state);
-  popText('📦 丰收 +35%! ' + formatOre(res.last) + ' 等 ×' + res.items, res.rare ? 'rare' : 'ore');
+  popText('📦 丰收暴击! ' + formatOre(res.last) + ' 等 ×' + res.items, res.rare ? 'rare' : 'ore');
   toast('倾倒矿车完成！暴击收获 ×' + res.items + ' 份矿石');
   save();
   wallet();
@@ -598,7 +720,7 @@ function doHarvestHaul() {
   world?.celebrate(0xffd85e, 24);
   world?.syncCamp(state);
   popText('💰 领赏 +' + fmt(res.coins) + ' 金币 · 水车超频!', 'crit');
-  toast('领取砖场工钱 +' + fmt(res.coins) + ' 金币！水车进入 18 秒超频运转！');
+  toast('领取砖场工钱 +' + fmt(res.coins) + ' 金币！水车进入 ' + res.overclock + ' 秒超频运转！');
   save();
   wallet();
   worklineUI();
@@ -613,12 +735,37 @@ function doCollectIngots() {
   world?.celebrate(0xffc84d, 26);
   world?.syncCamp(state);
   popText('🔥 收取 ' + res.name + ' ×' + res.count, 'crit');
-  toast('出炉！获得高价值「' + res.name + '」×' + res.count);
+  toast('出炉！获得「' + res.name + '」×' + res.count + (res.newlyFound ? ' · 📖 解锁新图鉴 (+5% 全局)!' : ''));
   save();
   wallet();
   worklineUI();
   guideUI();
-  if (modal.open && ['smelt', 'bag', 'shop', 'orders'].includes(screen)) openPanel(screen);
+  if (modal.open && ['smelt', 'bag', 'shop', 'orders', 'wonders'].includes(screen)) openPanel(screen);
+}
+
+function doClaimExpedition() {
+  const res = claimExpedition(state);
+  if (!res) return;
+  playFever();
+  world?.celebrate(0xc084fc, 30);
+  popText('🧭 远征凯旋 +' + fmt(res.coins) + '金 +' + res.shards + '晶片', 'crit');
+  toast(
+    '「' +
+      res.name +
+      '」满载归来！+' +
+      fmt(res.coins) +
+      ' 金、+' +
+      res.shards +
+      ' 晶片' +
+      (res.ingotQty ? '、' + res.ingotName + '×' + res.ingotQty : '') +
+      (res.starlight ? '、+' + res.starlight + ' 星辉' : '') +
+      (res.curio ? ' · ✨ 发现稀有奇珍「' + res.curio.name + '」!' : ''),
+  );
+  save();
+  wallet();
+  worklineUI();
+  guideUI();
+  if (modal.open && ['expedition', 'codex', 'bag', 'camp'].includes(screen)) openPanel(screen);
 }
 
 function prospect(i) {
@@ -637,7 +784,7 @@ function prospect(i) {
   addFever(state, 18);
   save();
   chord([587.33, 880, 1174.66], 0.045, 0.04);
-  world?.celebrate(zones[state.zone].gem, 20);
+  world?.celebrate(getZone(state.zone).gem, 20);
   popText('定向开采 · ' + formatOre(id) + ' ×' + n, i === 2 ? 'rare' : 'ore');
   wallet();
   guideUI();
@@ -652,15 +799,19 @@ function syncClock(notify = true) {
   const prevLv = level(state);
   const r = work(state, elapsed);
   state.stamp = now;
-  if (r.cycles || r.coins || r.items || r.smelted || r.feverEnded) {
+  if (r.cycles || r.coins || r.items || r.smelted || r.expReady || r.feverEnded) {
     if (r.cycles) addFever(state, r.cycles * 7);
     if (r.feverEnded) world?.syncCamp(state);
     wallet();
     guideUI();
     semiAlertsUI();
+    syncOpenModal();
     world?.syncCamp(state);
     if (!duel && notify && !document.hidden) {
-      if (r.smelted) {
+      if (r.expReady) {
+        playFever();
+        toast('🧭 奶蛙远征队满载凯旋！点击左下角按钮领取奇珍宝箱');
+      } else if (r.smelted) {
         playCoin();
         popText('🔥 熔炉出锭 ×' + r.smelted, 'crit');
       } else if (r.items && r.last !== null) {
@@ -675,9 +826,7 @@ function syncClock(notify = true) {
       world?.celebrate(0x9ff5c4, 22);
       toast('升级！巡林矿工达到 Lv.' + level(state));
     }
-    if (modal.open && ['shop', 'bag', 'profile', 'camp', 'orders', 'milestones', 'train', 'forge', 'haul'].includes(screen)) {
-      openPanel(screen);
-    }
+    // IMPORTANT: Never call openPanel(screen) here! syncOpenModal() updates live values in-place so buttons NEVER break mid-click!
     save();
   }
 }
@@ -711,8 +860,8 @@ function bagRows(trading) {
       const unit = ingotValue(z, 1, state);
       return row(
         thumb('ingot-' + z, 'gold'),
-        zones[z].ingot + ' ×' + fmt(n) + ' <span class="pill">精炼锭</span>' + (hot ? ' <span class="pill hot">热销 +45%</span>' : ''),
-        zones[z].name + '高价精炼产物 · 单价 ' + fmt(unit) + ' 金币',
+        getZone(z).ingot + ' ×' + fmt(n) + ' <span class="pill">精炼锭</span>' + (hot ? ' <span class="pill hot">热销 +45%</span>' : ''),
+        getZone(z).name + '高价精炼产物（可建奇观/交付订单）· 单价 ' + fmt(unit) + ' 金币',
         trading ? btn('sellingot-' + z, '出售 ' + fmt(ingotValue(z, n, state)), 'primary warm') : '',
         'ready',
       );
@@ -728,17 +877,27 @@ function bagRows(trading) {
       return row(
         thumb('ore-' + oid, oid % 3 === 2 ? 'rare' : ''),
         formatOre(oid) + ' ×' + fmt(n) + (hot ? ' <span class="pill hot">热销 +45%</span>' : ''),
-        zones[Math.floor(oid / 3)].name + ' · 当前单价 ' + fmt(unit) + ' 金币',
+        getZone(Math.floor(oid / 3)).name + ' · 当前单价 ' + fmt(unit) + ' 金币',
         trading ? btn('sell-' + oid, '出售 ' + fmt(saleValue(oid, n, state))) : '',
       );
     })
     .join('');
 
-  return barRows + oreRows || '<div class="empty">背包还是空的！走出门敲碎路边的发光晶簇，或点击底部「开始采矿」吧。</div>';
+  return barRows + oreRows || '<div class="empty">背包还是空的！走出门敲碎路边的发光晶簇，或点击左下角「开始采矿」吧。</div>';
 }
 
 function heatValue() {
   return 0.5 - 0.5 * Math.cos((performance.now() / 1350) * Math.PI * 2);
+}
+
+function campTabs(active) {
+  return (
+    '<div class="seg">' +
+    btn('panel-camp', '🏗️ 营地设施', active === 'camp' ? 'primary' : 'secondary') +
+    btn('panel-wonders', '🏛️ 奇观巨构 (' + completedWonders(state) + '/4)', active === 'wonders' ? 'primary warm' : 'secondary') +
+    btn('panel-expedition', '🧭 远征派遣' + (expIsReady() ? ' (凯旋!)' : ''), active === 'expedition' ? 'primary' : 'secondary') +
+    '</div>'
+  );
 }
 
 function openPanel(k) {
@@ -748,7 +907,7 @@ function openPanel(k) {
     return;
   }
   screen = k;
-  const z = zones[state.zone];
+  const z = getZone(state.zone);
   const p = playerStats(state);
   const lv = level(state);
   const r = rates(state);
@@ -761,84 +920,179 @@ function openPanel(k) {
     dialog(
       '营地扩建与半自动工坊',
       z.name + ' / CAMP EXPANSION',
-      '<div class="stats">' +
-        '<div><small>实时金币</small><b class="gold">+' + (r.goldPerSec >= 10 ? fmt(r.goldPerSec) : r.goldPerSec.toFixed(1)) + '/秒</b></div>' +
-        '<div><small>实时矿石</small><b class="teal">+' + r.orePerSec.toFixed(2) + '/秒</b></div>' +
-        '<div><small>全局倍率</small><b class="purple">×' + r.mult.toFixed(2) + '</b></div>' +
-      '</div>' +
-      (mCap > 0 || hCap > 0
-        ? '<div class="notice warm"><strong>半自动收菜加成：</strong>' +
-          (mCap > 0 ? '矿车已攒 <b>' + mHop + '/' + mCap + '</b>（主动收矿 +35% 暴击）　' : '') +
-          (hCap > 0 ? '工钱箱已攒 <b>' + fmt(hHop) + '/' + fmt(hCap) + '</b>（主动领赏 +30% 并超频）' : '') +
-          '<div class="dialogControls" style="margin-top:8px">' +
-          (mCap > 0 ? btn('harvest-mine', '📦 倾倒收矿 (+35%)', mHop > 0 ? 'primary' : 'secondary', mHop <= 0) : '') +
-          (hCap > 0 ? btn('harvest-haul', '💰 领赏并超频 (+30%)', hHop > 0 ? 'primary warm' : 'secondary', hHop <= 0) : '') +
-          '</div></div>'
-        : '<p class="intro">每建造或升级设施，<strong>3D 营地中会立刻出现对应的矿机、巡逻奶蛙、双烟囱熔炉或冲天晶塔</strong>（Lv.1 / Lv.3 / Lv.6 均有明显外观进化）！</p>') +
-      Object.entries(crews)
-        .map(([id, v]) => {
-          const cur = state.crews[id] || 0;
-          const cost = crewPrice(state, id);
-          const tierTag = cur >= 6 ? '三阶奇观' : cur >= 3 ? '二阶进阶' : cur >= 1 ? '一阶建成' : '未建造';
-          return row(
-            thumb('crew-' + id, cur >= 3 ? 'gold' : ''),
-            v.name + ' · Lv.' + cur + '/' + v.max + ' <span class="pill tier">' + tierTag + '</span>',
-            v.desc,
-            btn(
-              'crew-' + id,
-              cur >= v.max ? '已满级' : icon('coin', 14) + ' ' + fmt(cost),
-              state.gold >= cost && cur < v.max ? 'primary' : 'secondary',
-              cur >= v.max || state.gold < cost,
-            ),
-            state.gold >= cost && cur < v.max ? 'ready' : '',
-          );
-        })
-        .join('') +
-      '<div class="dialogControls">' +
-        btn('panel-smelt', '🔥 前往精炼熔炉', 'primary warm') +
-        btn('panel-relics', icon('gem', 14) + ' 晶片圣物') +
-      '</div>',
+      campTabs('camp') +
+        '<div class="stats">' +
+          '<div><small>实时金币</small><b class="gold" id="liveCampGold">+' + (r.goldPerSec >= 10 ? fmt(r.goldPerSec) : r.goldPerSec.toFixed(1)) + '/秒</b></div>' +
+          '<div><small>实时矿石</small><b class="teal" id="liveCampOre">+' + r.orePerSec.toFixed(2) + '/秒</b></div>' +
+          '<div><small>全局倍率</small><b class="purple">×' + r.mult.toFixed(2) + '</b></div>' +
+        '</div>' +
+        (mCap > 0 || hCap > 0
+          ? '<div class="notice warm"><strong>半自动收菜加成：</strong>' +
+            (mCap > 0 ? '矿车已攒 <b id="liveMineHop">' + mHop + '/' + mCap + '</b>　' : '') +
+            (hCap > 0 ? '工钱箱已攒 <b id="liveHaulHop">' + fmt(hHop) + '/' + fmt(hCap) + '</b>' : '') +
+            '<div class="dialogControls" style="margin-top:8px">' +
+            (mCap > 0 ? btn('harvest-mine', '📦 倾倒收矿', mHop > 0 ? 'primary' : 'secondary', mHop <= 0) : '') +
+            (hCap > 0 ? btn('harvest-haul', '💰 领赏并超频', hHop > 0 ? 'primary warm' : 'secondary', hHop <= 0) : '') +
+            '</div></div>'
+          : '<p class="intro">建造或升级后，<strong>3D 营地中会立刻出现对应矿机、巡逻奶蛙、双烟囱熔炉与冲天晶塔</strong>（Lv.1 / Lv.3 / Lv.6 均有明显外观进化）！</p>') +
+        Object.entries(crews)
+          .map(([id, v]) => {
+            const cur = state.crews[id] || 0;
+            const cost = crewPrice(state, id);
+            const tierTag = cur >= 6 ? '三阶奇观' : cur >= 3 ? '二阶进阶' : cur >= 1 ? '一阶建成' : '未建造';
+            return row(
+              thumb('crew-' + id, cur >= 3 ? 'gold' : ''),
+              v.name + ' · Lv.' + cur + '/' + v.max + ' <span class="pill tier">' + tierTag + '</span>',
+              v.desc,
+              btn(
+                'crew-' + id,
+                cur >= v.max ? '已满级' : icon('coin', 14) + ' ' + fmt(cost),
+                state.gold >= cost && cur < v.max ? 'primary' : 'secondary',
+                cur >= v.max || state.gold < cost,
+                cur < v.max ? 'data-cost-gold="' + cost + '"' : '',
+              ),
+              state.gold >= cost && cur < v.max ? 'ready' : '',
+            );
+          })
+          .join(''),
+    );
+  } else if (k === 'wonders') {
+    dialog(
+      '蛙境奇观巨构工程',
+      '终极 3D 地标建筑 / CAMP WONDERS',
+      campTabs('wonders') +
+        '<p class="intro">消耗金币、各矿区<strong>精炼锭</strong>与战利晶片分 3 期建造巨型 3D 奇观！每期都会让奇观在 3D 村落中拔地而起，竣工赠送 <strong>+2 星辉点数</strong> 与强力质变效果（传承永久保留）。</p>' +
+        Object.entries(wonders)
+          .map(([id, w]) => {
+            const cur = state.wonders?.[id] || 0;
+            const done = cur >= 3;
+            const req = !done ? w.stages[cur] : null;
+            const ok = canBuildWonder(state, id);
+            const needText = done
+              ? '<span class="pill done">✨ 已竣工 · 永久生效</span>'
+              : req.label +
+                '：需 ' +
+                fmt(req.gold) +
+                ' 金 + ' +
+                getZone(req.ingotZone).ingot +
+                '×' +
+                req.ingots +
+                '（现有 ' +
+                (state.ingots?.[req.ingotZone] || 0) +
+                '）+ ' +
+                req.shards +
+                ' 晶片';
+            return row(
+              thumb('wonder-' + id, done ? 'gold' : ''),
+              w.name + ' · ' + cur + '/3 期' + (done ? ' <span class="pill done">竣工</span>' : ''),
+              w.desc + '<br><strong>' + needText + '</strong><div class="miniProg"><i style="width:' + bar(cur, 3) + '"></i></div>',
+              btn('wonder-' + id, done ? '已竣工' : '动工建造', ok ? 'primary warm' : 'secondary', done || !ok),
+              ok ? 'ready' : '',
+            );
+          })
+          .join('') +
+        '<div class="dialogControls">' +
+        btn('panel-smelt', '🔥 去熔炉炼精炼锭', 'primary') +
+        btn('panel-stars', '✨ 查看星轨天赋树') +
+        '</div>',
+    );
+  } else if (k === 'expedition') {
+    const active = state.expedition;
+    const activeCfg = active ? expeditions[active.id] : null;
+    const ready = expIsReady();
+    dialog(
+      '奶蛙远征派遣队',
+      '探索奇珍与星辉 / EXPEDITIONS',
+      campTabs('expedition') +
+        (active && activeCfg
+          ? '<div class="furnaceBox" style="background:linear-gradient(135deg,#1b2e3d,#2b2048);border-color:#a855f7">' +
+              '<div class="furnaceHead">' +
+                thumb(activeCfg.thumb, 'rare') +
+                '<div class="furnaceMeta">' +
+                  '<strong>正在执行：' + activeCfg.name + '（' + getZone(active.zone).name + '）</strong>' +
+                  '<small id="liveExpTime">' + (ready ? '已凯旋！点击下方按钮领取战利品' : '剩余 ' + fmtTime(active.duration - active.elapsed)) + ' · 矿脉狂热可加速 1.8×</small>' +
+                '</div>' +
+              '</div>' +
+              '<div class="miniProg" style="margin-top:10px;background:#2f254d"><i id="liveExpProg" style="width:' + bar(active.elapsed, active.duration) + '"></i></div>' +
+              '<div class="dialogControls">' +
+                '<button id="liveExpClaim" class="primary warm" data-action="claim-expedition"' + (ready ? '' : ' disabled') + '>🧭 领取远征宝箱与奇珍</button>' +
+              '</div>' +
+            '</div>'
+          : '<p class="intro">派遣斥候小队探索隐秘路线，带回高额金币、精炼锭、战利晶片、星辉与稀有<strong>「蛙境奇珍」</strong>！</p>') +
+        Object.entries(expeditions)
+          .map(([id, e]) => {
+            const speed = 1 - Math.min(0.6, 0.18 * (state.constellations?.scoutfleet || 0));
+            const dur = Math.max(20, Math.round(e.seconds * speed));
+            const locked = lv < e.minLevel;
+            const disabled = Boolean(active) || locked;
+            return row(
+              thumb(e.thumb, 'rare'),
+              e.name + ' <span class="pill">' + fmtTime(dur) + '</span>' + (locked ? ' <span class="pill hot">需 Lv.' + e.minLevel + '</span>' : ''),
+              e.desc + '<br>基础回报：金币 + ' + e.shards + ' 晶片' + (e.ingots ? ' + ' + e.ingots + ' 精炼锭' : '') + (e.starlight ? ' + ' + e.starlight + ' 星辉' : '') + ' · 奇珍概率 ' + Math.round(e.curioChance * 100) + '%',
+              btn('exp-' + id, locked ? '等级不足' : active ? '派遣中' : '立即出发', !disabled ? 'primary' : 'secondary', disabled),
+              !disabled ? 'ready' : '',
+            );
+          })
+          .join('') +
+        '<div class="dialogControls">' + btn('panel-codex', '📖 查看 3D 奇珍图鉴') + '</div>',
     );
   } else if (k === 'smelt' || k === 'forge') {
     const isForge = k === 'forge';
-    const baseOreId = state.zone * 3;
+    const maxZoneUnlocked = state.astral?.open ? 4 : state.open - 1;
+    const pickZ = smeltZonePick !== null && smeltZonePick <= maxZoneUnlocked ? smeltZonePick : state.zone;
+    const pickZoneObj = getZone(pickZ);
+    const baseOreId = pickZ * 3;
     const baseHave = state.bag[baseOreId] || 0;
     const canQueue = Math.floor(baseHave / 3);
     const q = state.smelt.queue || 0;
     const ready = state.smelt.ready || 0;
-    const smZone = zones[state.smelt.zone ?? state.zone];
+    const activeSmeltZone = getZone(state.smelt.zone || 0);
+    const sCap = skillCap(state);
+
     dialog(
       isForge ? '河畔铁匠铺 · 枪甲锻造' : '烈焰精炼熔炉',
       '半自动高价冶炼 / SMELTER & FORGE',
       '<div class="seg">' +
         btn('panel-smelt', '🔥 矿石精炼炉' + (ready ? ' (' + ready + '待取)' : ''), isForge ? 'secondary' : 'primary warm') +
-        btn('panel-forge', '⚔️ 武器护甲锻造', isForge ? 'primary' : 'secondary') +
+        btn('panel-forge', '⚔️ 武器护甲锻造 (上限 Lv.' + sCap + ')', isForge ? 'primary' : 'secondary') +
       '</div>' +
       (isForge
-        ? '<p class="intro">强化狙击枪与护甲以击败各矿区守门人；建造「烈焰精炼熔炉」可让所有矿石和金锭售价飙升！</p>' +
+        ? '<p class="intro">强化狙击枪与护甲以征服守门人、星穹秘境与无尽裂隙！（竣工「太阳神铸造坛」可突破技能上限至 Lv.20+）</p>' +
           Object.entries(skills)
             .filter(([id]) => ['gun', 'armor'].includes(id))
-            .map(([id, v]) =>
-              row(
+            .map(([id, v]) => {
+              const cost = price(state, id);
+              return row(
                 thumb('skill-' + id),
-                v.name + ' · Lv.' + state.skills[id],
+                v.name + ' · Lv.' + state.skills[id] + '/' + sCap,
                 v.desc,
                 btn(
                   'up-' + id,
-                  state.skills[id] >= 12 ? '已满级' : icon('coin', 14) + ' ' + fmt(price(state, id)),
-                  state.gold >= price(state, id) && state.skills[id] < 12 ? 'primary' : 'secondary',
-                  state.skills[id] >= 12 || state.gold < price(state, id),
+                  state.skills[id] >= sCap ? '已满级' : icon('coin', 14) + ' ' + fmt(cost),
+                  state.gold >= cost && state.skills[id] < sCap ? 'primary' : 'secondary',
+                  state.skills[id] >= sCap || state.gold < cost,
+                  state.skills[id] < sCap ? 'data-cost-gold="' + cost + '"' : '',
                 ),
-              ),
-            )
+              );
+            })
             .join('') +
-          '<div class="notice">当前决斗战力：生命 <strong>' + p.hp + '</strong> · 基础伤害 <strong>' + p.attack + '</strong></div>'
-        : '<div class="furnaceBox">' +
+          '<div class="notice">当前战力：生命 <strong>' + p.hp + '</strong> · 狙击基础伤害 <strong>' + p.attack + '</strong></div>'
+        : (maxZoneUnlocked > 0
+            ? '<div class="seg" style="margin-bottom:8px">' +
+              allZones
+                .slice(0, maxZoneUnlocked + 1)
+                .map((vz, idx) =>
+                  btn('smeltzone-' + idx, vz.ingot, pickZ === idx ? 'primary' : 'secondary'),
+                )
+                .join('') +
+              '</div>'
+            : '') +
+          '<div class="furnaceBox">' +
             '<div class="furnaceHead">' +
-              thumb('ingot-' + (q > 0 || ready > 0 ? state.smelt.zone : state.zone), 'gold') +
+              thumb('ingot-' + pickZ, 'gold') +
               '<div class="furnaceMeta">' +
-                '<strong>' + smZone.ingot + '（单价 ' + fmt(ingotValue(q > 0 || ready > 0 ? state.smelt.zone : state.zone, 1, state)) + ' 金币，约原矿 2.8 倍！）</strong>' +
-                '<small>配方：3 份「' + z.ore[0] + '」（现有 ' + fmt(baseHave) + ' 份）→ 1 块「' + z.ingot + '」 · 耗时 ' + smeltDuration(state).toFixed(1) + '秒</small>' +
+                '<strong>' + pickZoneObj.ingot + '（单价 ' + fmt(ingotValue(pickZ, 1, state)) + ' 金币，原矿 2.8×！）</strong>' +
+                '<small>配方：3 份「' + pickZoneObj.ore[0] + '」（现有 ' + fmt(baseHave) + ' 份）→ 1 块「' + pickZoneObj.ingot + '」 · 耗时 ' + smeltDuration(state).toFixed(1) + '秒</small>' +
               '</div>' +
             '</div>' +
             (q > 0
@@ -846,13 +1100,16 @@ function openPanel(k) {
                 '<div class="heatBar" title="指针进入中央金色炽热区时点击鼓风，可瞬间加速并暴击双倍出锭！"><i id="heatNeedle"></i></div>' +
                 '<div class="dialogControls" style="margin-top:8px">' +
                   btn('stoke-smelt', '🔥 鼓风加炭（中央暴击双倍！）', 'primary warm') +
-                  '<span style="font-size:12px;color:#ffd8a8">冶炼队列：剩余 ' + q + ' 块</span>' +
+                  '<span id="smeltQueueText" style="font-size:12px;color:#ffd8a8">正在冶炼「' + activeSmeltZone.ingot + '」· 剩余 ' + q + ' 块</span>' +
                 '</div>'
-              : '<p style="font-size:12px;color:#f5ccb0;margin-top:10px">当前炉膛待命。投入原矿后熔炉会自动持续冶炼，趁热「鼓风加炭」还能触发双倍出锭！</p>') +
+              : '<p style="font-size:12px;color:#f5ccb0;margin-top:10px">投入原矿后熔炉会自动持续冶炼，趁热「鼓风加炭」还能触发双倍出锭！</p>') +
+            (q > 0 && state.smelt.zone !== pickZ
+              ? '<p style="font-size:12px;color:#ffd8a8;margin-top:6px">炉内当前正在冶炼「' + activeSmeltZone.ingot + '」，完成后即可切换投入「' + pickZoneObj.ingot + '」。</p>'
+              : '') +
             '<div class="dialogControls" style="margin-top:10px">' +
-              btn('smelt-1', '投入 3 份' + z.ore[0] + '炼 1 块', 'primary', canQueue < 1 || (q > 0 && state.smelt.zone !== state.zone)) +
-              btn('smelt-all', '全部投入（×' + canQueue + '）', 'secondary', canQueue < 2 || (q > 0 && state.smelt.zone !== state.zone)) +
-              (ready > 0 ? btn('collect-ingots', '✨ 收取出炉金锭 ×' + ready, 'primary warm') : '') +
+              btn('smelt-1', '投入 3 份' + pickZoneObj.ore[0] + '炼 1 块', 'primary', canQueue < 1 || (q > 0 && state.smelt.zone !== pickZ)) +
+              btn('smelt-all', '全部投入（×' + canQueue + '）', 'secondary', canQueue < 2 || (q > 0 && state.smelt.zone !== pickZ)) +
+              (ready > 0 ? btn('collect-ingots', '✨ 收取出炉「' + activeSmeltZone.ingot + '」×' + ready, 'primary warm') : '') +
             '</div>' +
           '</div>' +
           row(
@@ -864,63 +1121,87 @@ function openPanel(k) {
               state.crews.smelter >= crews.smelter.max ? '已满级' : icon('coin', 14) + ' ' + fmt(crewPrice(state, 'smelter')),
               state.gold >= crewPrice(state, 'smelter') ? 'primary' : 'secondary',
               state.crews.smelter >= crews.smelter.max || state.gold < crewPrice(state, 'smelter'),
+              state.crews.smelter < crews.smelter.max ? 'data-cost-gold="' + crewPrice(state, 'smelter') + '"' : '',
             ),
           )),
     );
-  } else if (k === 'orders' || k === 'milestones') {
-    const isMile = k === 'milestones';
+  } else if (k === 'orders' || k === 'milestones' || k === 'codex') {
     const readyO = readyOrdersCount();
     const readyM = unclaimedCount(state);
+    const totalFound = (state.codex?.ores?.length || 0) + (state.codex?.ingots?.length || 0) + (state.codex?.curios?.length || 0);
     dialog(
-      isMile ? '开拓里程碑成就' : '悬赏委托与市场行情',
-      '营地公告栏 / CONTRACTS',
+      k === 'codex' ? '3D 矿物与奇珍图鉴' : k === 'milestones' ? '开拓里程碑成就' : '悬赏委托与行情',
+      '营地公告栏 / CONTRACTS & CODEX',
       '<div class="seg">' +
-        btn('panel-orders', '📜 悬赏订单' + (readyO ? ' (' + readyO + '可交)' : ''), isMile ? 'secondary' : 'primary') +
-        btn('panel-milestones', '🏆 里程碑加成' + (readyM ? ' (' + readyM + '可领)' : ''), isMile ? 'primary' : 'secondary') +
+        btn('panel-orders', '📜 悬赏订单' + (readyO ? ' (' + readyO + ')' : ''), k === 'orders' ? 'primary' : 'secondary') +
+        btn('panel-milestones', '🏆 里程碑' + (readyM ? ' (' + readyM + ')' : ''), k === 'milestones' ? 'primary' : 'secondary') +
+        btn('panel-codex', '📖 3D 图鉴 (' + totalFound + '/28)', k === 'codex' ? 'primary warm' : 'secondary') +
       '</div>' +
-      (isMile
-        ? '<p class="intro">每领取 1 项里程碑都会<strong>永久叠加全局金币与采矿倍率</strong>，并立刻发放丰厚金币与战利晶片！</p>' +
-          milestones
-            .map((m) => {
-              const done = state.claimed.includes(m.id);
-              const ok = m.check(state);
-              const [cur, need] = m.progress(state);
-              return row(
-                thumb(done ? 'misc-gold' : 'misc-shard', ok && !done ? 'gold' : ''),
-                m.name + ' <span class="pill ' + (done ? 'done' : '') + '">永久全局 +' + Math.round(m.bonus * 100) + '%</span>',
-                m.desc +
-                  '（' + fmt(cur) + '/' + fmt(need) + '）· 奖励 ' + fmt(m.gold) + ' 金 + ' + m.shards + ' 晶片' +
-                  '<div class="miniProg"><i style="width:' + bar(cur, need) + '"></i></div>',
-                btn('claim-' + m.id, done ? '已领取' : ok ? '立即领取' : '进行中', ok && !done ? 'primary warm' : 'secondary', done || !ok),
-                ok && !done ? 'ready' : '',
-              );
-            })
-            .join('')
-        : '<div class="notice warm">今日热销：<strong>' +
-          formatOre(state.hotOre) +
-          '</strong> 与 <strong>' +
-          zones[state.hotIngot >= 0 ? state.hotIngot : state.zone].ingot +
-          '</strong>（阿麦收购溢价 <strong>+45%</strong>）· 累计完成 ' + state.ordersDone + ' 单</div>' +
-          ensureOrders(state)
-            .map((o, idx) => {
-              const [cur, need] = orderProgress(state, o);
-              const ok = cur >= need;
-              const th = o.kind === 'ore' ? 'ore-' + o.oreId : o.kind === 'ingot' ? 'ingot-' + o.oreId : o.kind === 'forage' ? 'misc-chest' : 'skill-mine';
-              return row(
-                thumb(th, ok ? 'gold' : ''),
-                o.label + (ok ? ' <span class="pill done">可交付</span>' : ''),
-                '进度 ' + cur + '/' + need + ' · 奖励 <strong>' + fmt(o.gold) + ' 金币 + ' + o.shards + ' 晶片</strong>' +
-                  '<div class="miniProg"><i style="width:' + bar(cur, need) + '"></i></div>',
-                btn('order-' + idx, ok ? '交付领奖' : '未完成', ok ? 'primary warm' : 'secondary', !ok),
-                ok ? 'ready' : '',
-              );
-            })
-            .join('') +
-          '<div class="dialogControls">' +
-            btn('panel-shop', icon('shop', 14) + ' 前往阿麦货摊') +
-            btn('panel-smelt', '🔥 精炼熔炉') +
-            btn('panel-camp', icon('camp', 14) + ' 营地扩建') +
-          '</div>'),
+      (k === 'codex'
+        ? '<div class="notice">每解锁 1 种矿石 <strong>+3%</strong>、精炼锭 <strong>+5%</strong>、远征奇珍 <strong>+6%~12%</strong> 全局永久收益！当前图鉴加成：<strong>×' + codexMult(state).toFixed(2) + '</strong></div>' +
+          '<h3 class="smallhead">矿石图鉴 (' + (state.codex?.ores?.length || 0) + '/15)</h3><div class="codexGrid">' +
+          Array.from({ length: 15 }, (_, i) => {
+            const ok = (state.codex?.ores || []).includes(i);
+            return '<div class="codexCard ' + (ok ? 'found' : 'locked') + '">' +
+              '<img src="' + getThumb('ore-' + i) + '" alt="">' +
+              '<b>' + (ok ? formatOre(i) : '???') + '</b>' +
+              '<small>' + (ok ? '+3% 全局' : getZone(Math.floor(i / 3)).name) + '</small></div>';
+          }).join('') +
+          '</div><h3 class="smallhead">精炼锭图鉴 (' + (state.codex?.ingots?.length || 0) + '/5)</h3><div class="codexGrid">' +
+          allZones.map((vz, i) => {
+            const ok = (state.codex?.ingots || []).includes(i);
+            return '<div class="codexCard ' + (ok ? 'found' : 'locked') + '">' +
+              '<img src="' + getThumb('ingot-' + i) + '" alt="">' +
+              '<b>' + (ok ? vz.ingot : '???') + '</b>' +
+              '<small>' + (ok ? '+5% 全局' : '熔炉精炼') + '</small></div>';
+          }).join('') +
+          '</div><h3 class="smallhead">稀有奇珍图鉴 (' + (state.codex?.curios?.length || 0) + '/8 · 远征/流星/裂隙掉落)</h3><div class="codexGrid">' +
+          curios.map((c) => {
+            const ok = (state.codex?.curios || []).includes(c.id);
+            return '<div class="codexCard ' + (ok ? 'found' : 'locked') + '" title="' + (ok ? c.desc : '通过远征、流星或裂隙 Boss 发现') + '">' +
+              '<img src="' + getThumb(c.id) + '" alt="">' +
+              '<b>' + (ok ? c.name : '未知奇珍') + '</b>' +
+              '<small>' + (ok ? '+' + Math.round(c.bonus * 100) + '% 全局' : '待发现') + '</small></div>';
+          }).join('') +
+          '</div>'
+        : k === 'milestones'
+          ? '<p class="intro">15 项覆盖全阶段的开拓里程碑，每领取一项都永久叠加全局收益倍率！</p>' +
+            milestones
+              .map((m) => {
+                const done = state.claimed.includes(m.id);
+                const ok = m.check(state);
+                const [cur, need] = m.progress(state);
+                return row(
+                  thumb(done ? 'misc-gold' : 'misc-shard', ok && !done ? 'gold' : ''),
+                  m.name + ' <span class="pill ' + (done ? 'done' : '') + '">永久 +' + Math.round(m.bonus * 100) + '%</span>',
+                  m.desc + '（' + fmt(cur) + '/' + fmt(need) + '）· 奖励 ' + fmt(m.gold) + ' 金 + ' + m.shards + ' 晶片' +
+                    '<div class="miniProg"><i style="width:' + bar(cur, need) + '"></i></div>',
+                  btn('claim-' + m.id, done ? '已领取' : ok ? '立即领取' : '进行中', ok && !done ? 'primary warm' : 'secondary', done || !ok),
+                  ok && !done ? 'ready' : '',
+                );
+              })
+              .join('')
+          : '<div class="notice warm">今日热销：<strong>' + formatOre(state.hotOre) + '</strong> 与 <strong>' + getZone(state.hotIngot >= 0 ? state.hotIngot : state.zone).ingot + '</strong>（阿麦收购溢价 <strong>+45%</strong>）· 累计完成 ' + state.ordersDone + ' 单</div>' +
+            ensureOrders(state)
+              .map((o, idx) => {
+                const [cur, need] = orderProgress(state, o);
+                const ok = cur >= need;
+                const th = o.kind === 'ore' ? 'ore-' + o.oreId : o.kind === 'ingot' ? 'ingot-' + o.oreId : o.kind === 'forage' ? 'misc-chest' : 'skill-mine';
+                return row(
+                  thumb(th, ok ? 'gold' : ''),
+                  o.label + (ok ? ' <span class="pill done">可交付</span>' : ''),
+                  '进度 ' + cur + '/' + need + ' · 奖励 <strong>' + fmt(o.gold) + ' 金币 + ' + o.shards + ' 晶片</strong>' +
+                    '<div class="miniProg"><i style="width:' + bar(cur, need) + '"></i></div>',
+                  btn('order-' + idx, ok ? '交付领奖' : '未完成', ok ? 'primary warm' : 'secondary', !ok),
+                  ok ? 'ready' : '',
+                );
+              })
+              .join('') +
+            '<div class="dialogControls">' +
+              btn('panel-shop', icon('shop', 14) + ' 前往阿麦货摊') +
+              btn('panel-smelt', '🔥 精炼熔炉') +
+              btn('panel-expedition', '🧭 远征派遣') +
+            '</div>'),
     );
   } else if (k === 'map' || k === 'regions') {
     const isRegions = k === 'regions';
@@ -930,10 +1211,11 @@ function openPanel(k) {
         '点击任意路标可快速传送 / ATLAS',
         '<div class="seg">' +
           btn('panel-map', '🗺️ 本地实景图', 'primary') +
-          btn('panel-regions', '🚩 四大矿区远行', 'secondary') +
+          btn('panel-regions', '🚩 五大矿区远行', 'secondary') +
+          btn('panel-rift', '🌀 无尽裂隙 (第' + ((state.rift?.best || 0) + 1) + '层)', 'secondary') +
         '</div>' +
         '<div class="chart"><canvas id="fullMap"></canvas><div id="mapPins"></div></div>' +
-        '<p class="mapNote">青点=发光晶簇，金点=河畔宝箱，粉点=彩虹流星。点击地图路标可一键快速传送，或设好金色地面指引线自己漫步过去。</p>' +
+        '<p class="mapNote">青点=发光晶簇，金点=河畔宝箱，粉点=彩虹流星。点击地图路标可一键快速传送。</p>' +
         '<div class="dialogControls">' +
           (world?.cavern
             ? btn('leave-cave', icon('camp', 14) + ' 返回地面营地', 'primary')
@@ -951,13 +1233,7 @@ function openPanel(k) {
       $('mapPins').innerHTML = Object.entries(pins)
         .map(
           ([id, pt]) =>
-            '<button class="chartPin" data-action="tp-' +
-            id +
-            '" style="left:' +
-            pt.left +
-            '%;top:' +
-            pt.top +
-            '%" title="点击快速传送">' +
+            '<button class="chartPin" data-action="tp-' + id + '" style="left:' + pt.left + '%;top:' + pt.top + '%">' +
             icon(list[id].icon, 12) +
             (id.startsWith('vein') ? z.ore[Number(id.slice(-1))] : list[id].name) +
             '</button>',
@@ -965,23 +1241,27 @@ function openPanel(k) {
         .join('');
     } else {
       dialog(
-        '四大矿区远行',
-        '山口驿站 / REGIONS',
+        '五大矿区远行',
+        '山口驿站 / FIVE FRONTIER REALMS',
         '<div class="seg">' +
           btn('panel-map', '🗺️ 本地实景图', 'secondary') +
-          btn('panel-regions', '🚩 四大矿区远行', 'primary') +
+          btn('panel-regions', '🚩 五大矿区远行', 'primary') +
+          btn('panel-rift', '🌀 无尽裂隙', 'secondary') +
         '</div>' +
-        zones
+        allZones
           .map((v, i) => {
             const current = i === state.zone;
-            const opened = i < state.open;
-            const ok = i === state.open && gate(state, i);
-            const req = i
-              ? '前区守门人 ' + state.cleared[i - 1] + '/3 · 等级 ' + lv + '/' + v.level + ' · ' + fmt(v.cost) + ' 金币'
-              : '初始营地';
+            const opened = i === 4 ? Boolean(state.astral?.open) : i < state.open;
+            const ok = !opened && (i === 4 || i === state.open) && gate(state, i);
+            const req =
+              i === 4
+                ? '通关紫烬深境（或已传承）· 等级 ' + lv + '/' + v.level + ' · ' + fmt(v.cost) + ' 金币'
+                : i
+                  ? '前区守门人 ' + state.cleared[i - 1] + '/3 · 等级 ' + lv + '/' + v.level + ' · ' + fmt(v.cost) + ' 金币'
+                  : '初始营地';
             return row(
-              thumb('ore-' + (i * 3 + 2), 'rare'),
-              '0' + (i + 1) + ' · ' + v.name + (current ? ' <span class="pill done">当前</span>' : ''),
+              thumb('ore-' + (i * 3 + 2), i === 4 ? 'gold' : 'rare'),
+              '0' + (i + 1) + ' · ' + v.name + (i === 4 ? ' <span class="pill tier">终极秘境</span>' : '') + (current ? ' <span class="pill done">当前</span>' : ''),
               v.tag + ' · 基础工钱 ' + v.wage + ' 金 · 特产 ' + v.ore.join(' / ') + ' & ' + v.ingot + (opened ? '' : '<br>解锁条件：' + req),
               btn('travel-' + i, current ? '当前区域' : opened ? '前往' : ok ? '立即解锁' : icon('lock', 13) + ' 未解锁', ok ? 'primary warm' : 'secondary', current || (!opened && !ok)),
               ok ? 'ready' : current ? 'current' : '',
@@ -990,47 +1270,70 @@ function openPanel(k) {
           .join(''),
       );
     }
-  } else if (k === 'bag' || k === 'relics') {
-    const isRelic = k === 'relics';
+  } else if (k === 'bag' || k === 'relics' || k === 'stars') {
     dialog(
-      isRelic ? '战利晶片圣物' : '背包仓库与精炼锭',
-      '3D 实物图鉴 / INVENTORY',
+      k === 'stars' ? '星轨天赋树与开拓传承' : k === 'relics' ? '战利晶片圣物' : '背包仓库与精炼锭',
+      '3D 实物图鉴 / INVENTORY & ASTRAL TREE',
       '<div class="seg">' +
-        btn('panel-bag', '🎒 矿石与金锭', isRelic ? 'secondary' : 'primary') +
-        btn('panel-relics', '💎 晶片圣物 (' + fmt(state.shards) + ' 晶片)', isRelic ? 'primary' : 'secondary') +
+        btn('panel-bag', '🎒 矿石与金锭', k === 'bag' ? 'primary' : 'secondary') +
+        btn('panel-relics', '💎 晶片圣物 (' + fmt(state.shards) + ')', k === 'relics' ? 'primary' : 'secondary') +
+        btn('panel-stars', '✨ 星轨天赋 (' + fmt(state.starlight || 0) + '✦)', k === 'stars' ? 'primary warm' : 'secondary') +
       '</div>' +
-      (isRelic
-        ? '<p class="intro">使用战利晶片（来自守门人挑战、悬赏订单、流星陨晶与里程碑）锻造永久传承圣物！</p>' +
-          Object.entries(relics)
-            .map(([id, v]) => {
-              const cur = state.relics[id] || 0;
-              const cost = relicPrice(state, id);
+      (k === 'stars'
+        ? '<div class="starBanner">' +
+            '<strong>当前星辉点数：' + fmt(state.starlight || 0) + ' ✦ · 开拓传承星 ×' + (state.charters || 0) + '</strong>' +
+            '<small>星辉点数可通过「开拓传承」、击败「无尽裂隙每 5 层领主」、竣工「营地奇观」、完成「星海远航」或「星穹守门人」获得！天赋永久保留。</small>' +
+            '<div class="dialogControls" style="margin-top:9px">' +
+              btn('do-prestige', canPrestige(state) ? '🌟 立即传承（获得 +' + prestigeStarlightGain(state) + ' ✦ 与 +50% 全局）' : '传承需通关紫烬 1 名守门人或裂隙第 5 层', canPrestige(state) ? 'primary warm' : 'secondary', !canPrestige(state)) +
+            '</div>' +
+          '</div>' +
+          Object.entries(constellations)
+            .map(([id, c]) => {
+              const cur = state.constellations?.[id] || 0;
+              const cost = constellationCost(state, id);
+              const can = cur < c.max && (state.starlight || 0) >= cost;
               return row(
-                thumb('relic-' + id, 'rare'),
-                v.name + ' · Lv.' + cur + '/' + v.max,
-                v.desc,
-                btn('relic-' + id, cur >= v.max ? '已满级' : icon('gem', 13) + ' ' + cost + ' 晶片', state.shards >= cost && cur < v.max ? 'primary warm' : 'secondary', cur >= v.max || state.shards < cost),
-                state.shards >= cost && cur < v.max ? 'ready' : '',
+                thumb('misc-starlight', cur > 0 ? 'gold' : 'rare'),
+                c.name + ' · Lv.' + cur + '/' + c.max,
+                c.desc,
+                btn('star-' + id, cur >= c.max ? '已满级' : cost + ' ✦', can ? 'primary warm' : 'secondary', cur >= c.max || !can, cur < c.max ? 'data-cost-star="' + cost + '"' : ''),
+                can ? 'ready' : '',
               );
             })
             .join('')
-        : '<div class="stats">' +
-            '<div><small>原矿 / 精炼锭</small><b class="teal">' + fmt(bagTotal(state)) + ' / ' + fmt(ingotTotal(state)) + '</b></div>' +
-            '<div><small>全部估值</small><b class="gold">' + fmt(saleTotal(state)) + '</b></div>' +
-            '<div><small>战利晶片</small><b class="purple">' + fmt(state.shards) + '</b></div>' +
-          '</div>' +
-          bagRows(false) +
-          '<div class="dialogControls">' +
-            btn('sell-everything', icon('coin', 15) + ' 一键全售 · ' + fmt(saleTotal(state)), 'primary warm', !saleTotal(state)) +
-            btn('panel-smelt', '🔥 精炼升值 (2.8×)', 'primary') +
-            btn('panel-shop', '阿麦货摊与换装') +
-          '</div>'),
+        : k === 'relics'
+          ? '<p class="intro">使用战利晶片锻造 6 件永久传承圣物，覆盖产出、移速、暴击、离线、熔炉与裂隙战力！</p>' +
+            Object.entries(relics)
+              .map(([id, v]) => {
+                const cur = state.relics[id] || 0;
+                const cost = relicPrice(state, id);
+                const can = cur < v.max && state.shards >= cost;
+                return row(
+                  thumb('relic-' + id, 'rare'),
+                  v.name + ' · Lv.' + cur + '/' + v.max,
+                  v.desc,
+                  btn('relic-' + id, cur >= v.max ? '已满级' : icon('gem', 13) + ' ' + cost + ' 晶片', can ? 'primary warm' : 'secondary', cur >= v.max || !can, cur < v.max ? 'data-cost-shards="' + cost + '"' : ''),
+                  can ? 'ready' : '',
+                );
+              })
+              .join('')
+          : '<div class="stats">' +
+              '<div><small>原矿 / 精炼锭</small><b class="teal">' + fmt(bagTotal(state)) + ' / ' + fmt(ingotTotal(state)) + '</b></div>' +
+              '<div><small>全部估值</small><b class="gold">' + fmt(saleTotal(state)) + '</b></div>' +
+              '<div><small>战利晶片</small><b class="purple">' + fmt(state.shards) + '</b></div>' +
+            '</div>' +
+            bagRows(false) +
+            '<div class="dialogControls">' +
+              btn('sell-everything', icon('coin', 15) + ' 一键全售 · ' + fmt(saleTotal(state)), 'primary warm', !saleTotal(state)) +
+              btn('panel-smelt', '🔥 精炼升值 (2.8×)', 'primary') +
+              btn('panel-shop', '阿麦货摊与换装') +
+            '</div>'),
     );
   } else if (k === 'shop') {
     dialog(
       '阿麦的货摊',
       '流动商人 / MARKET & OUTFITS',
-      '<p class="intro">「今天 <strong>' + formatOre(state.hotOre) + '</strong> 和 <strong>' + zones[state.hotIngot >= 0 ? state.hotIngot : state.zone].ingot + '</strong> 暴涨 <strong>+45%</strong>！先去熔炉炼成金锭再卖给我赚得更多哦！」</p>' +
+      '<p class="intro">「今天 <strong>' + formatOre(state.hotOre) + '</strong> 和 <strong>' + getZone(state.hotIngot >= 0 ? state.hotIngot : state.zone).ingot + '</strong> 暴涨 <strong>+45%</strong>！先炼成金锭再卖更赚！」</p>' +
       bagRows(true) +
       '<div class="dialogControls">' +
         btn('sell-everything', icon('coin', 15) + ' 全部出售 · ' + fmt(saleTotal(state)), 'primary warm', !saleTotal(state)) +
@@ -1050,23 +1353,25 @@ function openPanel(k) {
         .join(''),
     );
   } else if (k === 'train') {
+    const sCap = skillCap(state);
     dialog(
       '草甸训练场',
       '教官青芒 / SKILLS TRAINING',
-      '<p class="intro">「熟手看矿脉，老手看节奏。升级手艺后，手动采矿、野外敲晶、熔炉与搬砖都会全面提速！」</p>' +
+      '<p class="intro">「熟手看矿脉，老手看节奏。升级手艺后，采矿、野外敲晶、熔炉与搬砖都会全面提速！」（当前上限 Lv.' + sCap + '）</p>' +
       Object.entries(skills)
         .filter(([id]) => ['mine', 'haul', 'speed'].includes(id))
-        .map(([id, v]) =>
-          row(
+        .map(([id, v]) => {
+          const cost = price(state, id);
+          return row(
             thumb('skill-' + id),
-            v.name + ' · Lv.' + state.skills[id],
+            v.name + ' · Lv.' + state.skills[id] + '/' + sCap,
             v.desc,
-            btn('up-' + id, state.skills[id] >= 12 ? '已满级' : icon('coin', 14) + ' ' + fmt(price(state, id)), state.gold >= price(state, id) && state.skills[id] < 12 ? 'primary' : 'secondary', state.skills[id] >= 12 || state.gold < price(state, id)),
-            state.gold >= price(state, id) && state.skills[id] < 12 ? 'ready' : '',
-          ),
-        )
+            btn('up-' + id, state.skills[id] >= sCap ? '已满级' : icon('coin', 14) + ' ' + fmt(cost), state.gold >= cost && state.skills[id] < sCap ? 'primary' : 'secondary', state.skills[id] >= sCap || state.gold < cost, state.skills[id] < sCap ? 'data-cost-gold="' + cost + '"' : ''),
+            state.gold >= cost && state.skills[id] < sCap ? 'ready' : '',
+          );
+        })
         .join('') +
-      '<div class="notice">当前每轮采矿 <strong>' + Math.max(1, Math.round((state.skills.mine + 1) * globalMult(state))) + '</strong> 份 · 单轮搬运 <strong>' + fmt(wage(state)) + '</strong> 金币</div>',
+      '<div class="notice">每轮采矿 <strong>' + Math.max(1, Math.round((state.skills.mine + 1) * globalMult(state))) + '</strong> 份 · 单轮搬运 <strong>' + fmt(wage(state)) + '</strong> 金币</div>',
     );
   } else if (k === 'haul') {
     const cLv = state.crews.haulers || 0;
@@ -1075,46 +1380,71 @@ function openPanel(k) {
     dialog(
       '东岸水车砖场',
       '砖场工头 / BRICKYARD',
-      '<p class="intro">「搬砖直接结现钱；雇上水车搬运队后，巡逻奶蛙会持续把金币存进工钱箱，亲自来领赏还能享 +30% 奖金并超频水车！」</p>' +
+      '<p class="intro">「搬砖直接结现钱；雇上水车搬运队后，巡逻奶蛙会把金币存进工钱箱，亲自领赏享额外奖金并超频水车！」</p>' +
       '<div class="stats">' +
         '<div><small>单轮工钱</small><b class="gold">' + fmt(wage(state)) + '</b></div>' +
-        '<div><small>待领工钱箱</small><b class="teal">' + fmt(hHop) + '</b></div>' +
+        '<div><small>待领工钱箱</small><b class="teal" id="liveHaulHop">' + fmt(hHop) + '</b></div>' +
         '<div><small>水车搬运队</small><b>Lv.' + cLv + '</b></div>' +
       '</div>' +
       '<div class="dialogControls">' +
         btn('quick-haul', icon('play', 14) + (state.job === 'haul' ? '正在搬砖中' : '开始搬砖'), 'primary', state.job === 'haul') +
-        (hHop > 0 ? btn('harvest-haul', '💰 领赏并超频 (+' + fmt(Math.round(hHop * 1.3)) + ')', 'primary warm') : '') +
-        btn('crew-haulers', cLv >= crews.haulers.max ? '搬运队满级' : '扩建搬运队 · ' + fmt(cCost) + ' 金', 'secondary', cLv >= crews.haulers.max || state.gold < cCost) +
+        (hHop > 0 ? btn('harvest-haul', '💰 领赏并超频', 'primary warm') : '') +
+        btn('crew-haulers', cLv >= crews.haulers.max ? '搬运队满级' : '扩建搬运队 · ' + fmt(cCost) + ' 金', 'secondary', cLv >= crews.haulers.max || state.gold < cCost, cLv < crews.haulers.max ? 'data-cost-gold="' + cCost + '"' : '') +
       '</div>',
     );
-  } else if (k === 'portal' || k === 'pvp') {
-    const online = k === 'pvp';
+  } else if (k === 'portal' || k === 'rift' || k === 'pvp') {
+    const curCleared = state.zone === 4 ? state.astral?.cleared || 0 : state.cleared[state.zone];
+    const bestFloor = state.rift?.best || 0;
+    const nextFloor = bestFloor + 1;
+    const nextEnemy = riftEnemyStats(state, nextFloor);
     dialog(
-      online ? '双人 PvP 竞技场' : '古环遗迹 · 守门人挑战',
-      z.name + ' / ARENA',
+      k === 'rift' ? '无尽深渊裂隙 · 无限爬塔' : k === 'pvp' ? '双人 PvP 竞技场' : '古环遗迹 · 守门人挑战',
+      z.name + ' / ARENA & ENDLESS RIFT',
       '<div class="seg">' +
-        btn('panel-portal', '⚔️ 守门人挑战', online ? 'secondary' : 'primary') +
-        btn('panel-pvp', '🤝 双人 PvP', online ? 'primary' : 'secondary') +
+        btn('panel-portal', '⚔️ 守门人 (' + curCleared + '/3)', k === 'portal' ? 'primary' : 'secondary') +
+        btn('panel-rift', '🌀 无尽裂隙 (最高' + bestFloor + '层)', k === 'rift' ? 'primary warm' : 'secondary') +
+        btn('panel-pvp', '🤝 双人 PvP', k === 'pvp' ? 'primary' : 'secondary') +
       '</div>' +
-      (online
-        ? '<p class="intro">两位真人轮流把握准星时机。双方使用相同的生命与伤害，每人可使用一次 3D 能量护盾。</p>' +
-          row(thumb('skin-0'), '同屏对决', '两位玩家共用一台设备，交替出手。', btn('local-duel', '立即开战', 'primary warm')) +
-          row(thumb('relic-magnet'), '好友联机', '通过 WebRTC 邀请与回执直连两台设备。', btn('panel-net', '好友房间'))
-        : '<p class="intro">依次击败本区三名守门人。首胜掉落大量金币、经验与战利晶片，用来锻造圣物并解锁新矿区！</p>' +
-          z.enemies
-            .map((n, i) => {
-              const es = enemyStats(state, i);
-              const unlocked = i <= state.cleared[state.zone];
-              return row(
-                thumb('skin-' + ((state.zone + i + 1) % 4), unlocked ? 'gold' : ''),
-                n + (i < state.cleared[state.zone] ? ' <span class="pill done">已通关</span>' : ''),
-                '生命 ' + es.hp + ' · 攻击 ' + es.attack + ' · 首胜 ' + fmt(Math.round((state.zone + 1) * (i + 1) * 45 * globalMult(state))) + ' 金 + ' + ((state.zone + 1) * (i + 1) + 2) + ' 晶片',
-                btn('fight-' + i, !unlocked ? '未解锁' : i < state.cleared[state.zone] ? '再战' : '立即挑战', i === state.cleared[state.zone] ? 'primary warm' : 'secondary', !unlocked),
-                i === state.cleared[state.zone] ? 'ready' : '',
-              );
-            })
-            .join('') +
-          '<div class="notice">当前战力：生命 <strong>' + p.hp + '</strong> · 狙击基础伤害 <strong>' + p.attack + '</strong>' + (state.relics.scope ? ' · 精准暴击 +' + state.relics.scope * 15 + '%' : '') + '</div>'),
+      (k === 'rift'
+        ? '<div class="riftBanner">' +
+            '<h3>🌀 无限攀登 · 当前最高第 ' + bestFloor + ' 层（永久全局收益 ×' + riftMult(state).toFixed(2) + '）</h3>' +
+            '<p>每突破 1 层永久增加 <strong>+4% 全局产出</strong> 与 <strong>+3% 狙击伤害</strong>！每逢 <strong>5 / 10 / 15... 层领主 Boss</strong> 首杀必掉 <strong>星辉点数 ✦</strong> 与高概率珍稀奇珍！</p>' +
+          '</div>' +
+          row(
+            thumb('misc-portal', nextEnemy.boss ? 'gold' : 'rare'),
+            nextEnemy.name + (nextEnemy.boss ? ' <span class="pill hot">领主 BOSS · 掉星辉!</span>' : ''),
+            '生命 ' + fmt(nextEnemy.hp) + ' · 攻击 ' + fmt(nextEnemy.attack) + ' · 首通奖励海量金币、晶片' + (nextEnemy.boss ? '与星辉点数！' : ''),
+            btn('rift-' + nextFloor, '挑战第 ' + nextFloor + ' 层', 'primary warm'),
+            'ready',
+          ) +
+          (bestFloor >= 1
+            ? row(
+                thumb('relic-crest', 'rare'),
+                '重刷第 ' + bestFloor + ' 层（刷晶片与金币）',
+                '生命 ' + fmt(riftEnemyStats(state, bestFloor).hp) + ' · 攻击 ' + fmt(riftEnemyStats(state, bestFloor).attack),
+                btn('rift-' + bestFloor, '再战第 ' + bestFloor + ' 层', 'secondary'),
+              )
+            : '') +
+          '<div class="notice">当前战力：生命 <strong>' + fmt(p.hp) + '</strong> · 狙击基础伤害 <strong>' + fmt(p.attack) + '</strong> · 建议强化武器、圣物「裂隙战徽」与星轨天赋「星轨超载」冲击更高层数！</div>'
+        : k === 'pvp'
+          ? '<p class="intro">两位真人轮流把握准星时机。双方使用相同的生命与伤害，每人可使用一次 3D 能量护盾。</p>' +
+            row(thumb('skin-0'), '同屏对决', '两位玩家共用一台设备，交替出手。', btn('local-duel', '立即开战', 'primary warm')) +
+            row(thumb('relic-magnet'), '好友联机', '通过 WebRTC 邀请与回执直连两台设备。', btn('panel-net', '好友房间'))
+          : '<p class="intro">依次击败本区三名守门人。首胜掉落大量金币、经验与战利晶片' + (state.zone === 4 ? '及星辉点数' : '') + '！</p>' +
+            z.enemies
+              .map((n, i) => {
+                const es = enemyStats(state, i);
+                const unlocked = i <= curCleared;
+                return row(
+                  thumb('skin-' + ((state.zone + i + 1) % 4), unlocked ? 'gold' : ''),
+                  n + (i < curCleared ? ' <span class="pill done">已通关</span>' : ''),
+                  '生命 ' + fmt(es.hp) + ' · 攻击 ' + fmt(es.attack) + ' · 首胜丰厚金币与晶片' + (state.zone === 4 ? ' + 星辉' : ''),
+                  btn('fight-' + i, !unlocked ? '未解锁' : i < curCleared ? '再战' : '立即挑战', i === curCleared ? 'primary warm' : 'secondary', !unlocked),
+                  i === curCleared ? 'ready' : '',
+                );
+              })
+              .join('') +
+            '<div class="notice">当前战力：生命 <strong>' + fmt(p.hp) + '</strong> · 狙击基础伤害 <strong>' + fmt(p.attack) + '</strong></div>'),
     );
   } else if (k === 'lode') {
     dialog(
@@ -1145,17 +1475,16 @@ function openPanel(k) {
         '装束「' + themes[state.skin] + '」 · 所在：' + z.name + ' · 全局倍率 ×' + globalMult(state).toFixed(2),
       ) +
       '<div class="stats">' +
-        '<div><small>野外寻晶</small><b class="teal">' + fmt(state.counts.forage) + '</b></div>' +
-        '<div><small>炼出金锭</small><b class="gold">' + fmt(state.counts.smelt) + '</b></div>' +
-        '<div><small>通关守卫</small><b class="purple">' + state.cleared.reduce((a, b) => a + b, 0) + '/12</b></div>' +
+        '<div><small>奇观 / 图鉴</small><b class="teal">' + completedWonders(state) + '/4 · ' + ((state.codex?.ores?.length || 0) + (state.codex?.ingots?.length || 0) + (state.codex?.curios?.length || 0)) + '/28</b></div>' +
+        '<div><small>无尽裂隙</small><b class="purple">第 ' + (state.rift?.best || 0) + ' 层</b></div>' +
+        '<div><small>星辉点数</small><b class="gold">' + fmt(state.starlight || 0) + ' ✦</b></div>' +
       '</div>' +
-      '<div class="notice">经验 ' + fmt(state.xp) + ' / ' + fmt(30 * lv * lv) + ' · 累计金币 ' + fmt(state.stats.totalGold) + ' · 订单 ' + state.ordersDone + ' 笔 · 狂热 ' + state.counts.fever + ' 次 · 生命 ' + p.hp + ' · 伤害 ' + p.attack + '</div>' +
-      '<h3 class="smallhead">开拓新纪元（声望传承）</h3>' +
-      '<p class="intro">解锁第 4 矿区「紫烬深境」并击败至少 1 名深境守门人后，可开启新纪元：保留<strong>全部晶片、圣物、装束与里程碑</strong>，并永久获得 1 枚开拓星（全局收益再 +50%）。</p>' +
+      '<div class="notice">经验 ' + fmt(state.xp) + ' / ' + fmt(30 * lv * lv) + ' · 累计金币 ' + fmt(state.stats.totalGold) + ' · 远征 ' + (state.counts.expedition || 0) + ' 次 · 生命 ' + fmt(p.hp) + ' · 伤害 ' + fmt(p.attack) + '</div>' +
       '<div class="dialogControls">' +
-        btn('panel-milestones', '🏆 里程碑成就') +
-        btn('panel-relics', '💎 晶片圣物') +
-        btn('do-prestige', '开启新纪元 (+50% 全局)', prestigeReady ? 'primary warm' : 'secondary', !prestigeReady) +
+        btn('panel-stars', '✨ 星轨天赋树', 'primary warm') +
+        btn('panel-wonders', '🏛️ 营地奇观') +
+        btn('panel-codex', '📖 3D 图鉴') +
+        btn('do-prestige', prestigeReady ? '🌟 开启传承 (+' + prestigeStarlightGain(state) + '✦)' : '传承未解锁', prestigeReady ? 'primary' : 'secondary', !prestigeReady) +
       '</div>',
     );
   } else if (k === 'help') {
@@ -1180,11 +1509,10 @@ function openPanel(k) {
         btn('import', icon('bag', 15) + ' 导入存档') +
       '</div>' +
       '<input type="file" id="saveFile" accept=".json,application/json" hidden>' +
-      '<h3 class="smallhead">玩法上手指南</h3>' +
+      '<h3 class="smallhead">全阶段玩法指南</h3>' +
       '<div class="manual">' +
-        '<p><strong>1. 自由操控：</strong>WASD 移动，Shift 奔跑，Space 跳跃，拖拽旋转视角（树叶自动虚化防遮挡），<strong>左键短按或按 E 挥镐敲晶/互动</strong>（无误触点击跟随）。</p>' +
-        '<p><strong>2. 半自动爽感循环：</strong>野外敲碎发光晶簇与限时<strong>彩虹流星</strong> → 扩建 4 大营地设施（3D 外观逐级进化，主动收矿/领工钱享 +30%~35% 暴击与超频）→ 在熔炉里把原矿炼成 <strong>2.8 倍高价金锭</strong> 并趁热「鼓风加炭」赌双倍！</p>' +
-        '<p><strong>3. 矿脉狂热：</strong>按 F 鼓劲、敲晶或收菜可蓄满共振槽，随时手动引爆 <strong>2.5× 黄金狂热</strong> 并召唤流星晶！</p>' +
+        '<p><strong>前期上手：</strong>WASD 移动 + 拖拽转视角（树叶自动虚化防遮挡），左键/E 敲碎发光晶簇 → 建造半自动营地设施 → 熔炉鼓风炼 2.8 倍高价金锭 → 手动引爆 2.5× 矿脉狂热追彩虹流星！</p>' +
+        '<p><strong>中后期防长草内容：</strong>建造 4 座 3D <strong>营地奇观巨构</strong>（分 3 期肉眼可见崛起）、派遣<strong>奶蛙远征队</strong>搜集 28 项 <strong>3D 矿物/奇珍图鉴</strong>、挑战<strong>无尽裂隙无限爬塔</strong>（每 5 层 Boss 掉星辉）、解锁第 5 隐藏矿区<strong>「星穹秘境」</strong>并点亮 8 节点<strong>星轨天赋树</strong>！</p>' +
       '</div>' +
       (saveProblem ? '<div class="notice warm">当前浏览器禁止本地存储，请使用导出功能备份存档。</div>' : '') +
       '<h3 class="smallhead">角色模型署名</h3><p class="intro">奶蛙模型来自 gyz6666 的非商业学习项目，游戏版做了减面与换装。<a href="https://github.com/gyz6666/naiwa-static-model/blob/main/LICENSE.md" target="_blank" rel="noopener">查看来源与许可</a></p>',
@@ -1332,7 +1660,9 @@ function sendSnapshot() {
 
 function startDuel(mode, index = 0) {
   if (duel) return;
-  if (mode === 'pve' && (index > state.cleared[state.zone] || index < 0 || index > 2)) return;
+  const curCleared = state.zone === 4 ? state.astral?.cleared || 0 : state.cleared[state.zone];
+  if (mode === 'pve' && (index > curCleared || index < 0 || index > 2)) return;
+  if (mode === 'rift' && index < 1) return;
   closePanel();
   duel = new Duel(state, mode, index);
   duelResult = '';
@@ -1341,13 +1671,18 @@ function startDuel(mode, index = 0) {
   shotLock = performance.now() + 420;
   aimStart = performance.now();
   document.body.classList.add('battling');
-  world?.switch(state, mode === 'pve' ? String(index + 1) : 'pvp');
+  world?.switch(state, mode === 'pve' ? String(index + 1) : mode === 'rift' ? 'rift' : 'pvp', mode === 'rift' ? { floor: index } : null);
   world?.setDuelGuard(duel.guarded);
   regionUI();
   battleUI();
 }
 function aimValue() {
-  const period = duel?.mode === 'pve' ? 1800 - state.zone * 90 - duel.index * 45 : 1530;
+  const period =
+    duel?.mode === 'rift'
+      ? Math.max(1050, 1650 - duel.index * 22)
+      : duel?.mode === 'pve'
+        ? 1800 - state.zone * 85 - duel.index * 45
+        : 1530;
   return 0.5 - 0.5 * Math.cos(((performance.now() - aimStart) / period) * Math.PI * 2);
 }
 function isMyTurn() {
@@ -1355,7 +1690,7 @@ function isMyTurn() {
     duel &&
     duel.winner === null &&
     !waitingShot &&
-    (duel.mode === 'local' || (duel.mode === 'pve' ? duel.turn === 0 : duel.turn === peerSide))
+    (duel.mode === 'local' || (duel.mode === 'pve' || duel.mode === 'rift' ? duel.turn === 0 : duel.turn === peerSide))
   );
 }
 function fire() {
@@ -1388,10 +1723,24 @@ function afterShot() {
   aimStart = performance.now();
   if (duel.mode === 'local' && duel.winner === null) world?.setCombatSide(duel.turn);
   if (duel.winner !== null && !duelResult) {
-    if (duel.mode === 'pve') {
+    if (duel.mode === 'rift') {
+      if (duel.winner === 0) {
+        const r = riftReward(state, duel.index);
+        duelResult =
+          (r.first ? '首通第 ' + r.floor + ' 层！' : '重刷通关 · ') +
+          '+' + fmt(r.coins) + ' 金 +' + r.shards + ' 晶片' +
+          (r.starlight ? ' +' + r.starlight + ' 星辉✦' : '') +
+          (r.curio ? ' · 奇珍「' + r.curio.name + '」' : '') +
+          (r.dbl ? '（双倍掉落!）' : '');
+        playFever();
+      } else duelResult = '强化狙击枪、圣物「裂隙战徽」或星轨天赋后再来冲层！';
+    } else if (duel.mode === 'pve') {
       if (duel.winner === 0) {
         const r = reward(state, duel.index);
-        duelResult = (r.first ? '首胜奖励' : '重赛奖励') + ' · +' + fmt(r.coins) + ' 金币 +' + r.shards + ' 晶片';
+        duelResult =
+          (r.first ? '首胜奖励' : '重赛奖励') +
+          ' · +' + fmt(r.coins) + ' 金 +' + r.shards + ' 晶片' +
+          (r.starlight ? ' +' + r.starlight + ' 星辉✦' : '');
         playFever();
       } else duelResult = '可以去铁匠铺强化枪甲，再来挑战！';
     } else {
@@ -1405,10 +1754,10 @@ function afterShot() {
   }
   battleUI();
   clearTimeout(aiTimer);
-  if (duel.mode === 'pve' && duel.turn === 1 && duel.winner === null)
+  if ((duel.mode === 'pve' || duel.mode === 'rift') && duel.turn === 1 && duel.winner === null)
     aiTimer = setTimeout(
-      () => takeShot(0.28 + Math.random() * (0.4 + state.zone * 0.05), duel.hp[1] < duel.max[1] * 0.48),
-      950,
+      () => takeShot(0.3 + Math.random() * (0.42 + state.zone * 0.05), duel.hp[1] < duel.max[1] * 0.48),
+      920,
     );
 }
 function battleUI() {
@@ -1435,9 +1784,13 @@ function battleUI() {
       .join('') +
     '</div><div class="battleLog">回合 ' + d.round + ' · ' + log + '</div>' +
     (over
-      ? '<div class="result">' + (d.mode === 'pve' ? (d.winner === 0 ? '🏆 挑战胜利！' : '挑战落败') : d.names[d.winner] + '胜利') + '</div>' +
+      ? '<div class="result">' + (d.mode === 'pve' || d.mode === 'rift' ? (d.winner === 0 ? '🏆 挑战胜利！' : '挑战落败') : d.names[d.winner] + '胜利') + '</div>' +
         '<p style="font-size:12.5px;color:#ffeab8;margin:4px 0 10px">' + duelResult + '</p>' +
-        '<div class="battleFoot">' + btn('finish', '返回世界', 'primary') + (d.mode === 'pve' ? btn('next-fight', '继续挑战', 'secondary') : '') + '</div>'
+        '<div class="battleFoot">' +
+          btn('finish', '返回世界', 'primary') +
+          (d.mode === 'rift' && d.winner === 0 ? btn('rift-next', '直冲第 ' + (d.index + 1) + ' 层！', 'primary warm') : '') +
+          (d.mode === 'pve' ? btn('next-fight', '挑战列表', 'secondary') : '') +
+        '</div>'
       : '<div class="aim"><i id="needle"></i></div><div class="battleFoot"><span>' + (me ? d.names[d.turn] + '的回合 · 空格射击' : '等待对手出手…') + '</span>' +
         btn('guard', icon('shield', 14) + (guard ? '已启护盾' : '护盾 ×' + (d.shield[d.turn] ? 1 : 0)), 'secondary', !me || !d.shield[d.turn]) +
         btn('fire', icon('crosshair', 14) + '射击', 'primary', !me) +
@@ -1475,13 +1828,13 @@ function doBoost() {
   const r = work(state, boostPower);
   addFever(state, 12 + (state.crews?.beacon || 0));
   tone(scaleNotes[boostCombo], 0.11, 'triangle', 0.042, 1.05);
-  world?.celebrate(state.job === 'mine' ? zones[state.zone].gem : 0xffe074, 7);
+  world?.celebrate(state.job === 'mine' ? getZone(state.zone).gem : 0xffe074, 7);
 
   if (r.cycles || r.items || r.coins) {
     if (r.items && r.last !== null) popText(formatOre(r.last) + ' ×' + r.items, r.rare ? 'rare' : 'ore');
     else if (r.coins) popText('+' + fmt(r.coins) + ' 金币', 'gold');
   }
-  if (feverReady(state)) toast('共振槽已满！点击底部「🔥 引爆狂热 2.5×」释放黄金爆发！');
+  if (feverReady(state)) toast('共振槽已满！点击左下角「🔥 引爆狂热 2.5×」释放黄金爆发！');
   save();
   progressUI();
   wallet();
@@ -1495,7 +1848,7 @@ function triggerFeverNow() {
   world?.syncCamp(state);
   const met = world?.spawnMeteor();
   popText('🔥 矿脉狂热 2.5× 启动！', 'crit');
-  toast(met ? '🔥 矿脉狂热启动！山谷天降一颗彩虹流星晶，快顺着金色指引去敲碎！' : '🔥 矿脉狂热 2.5× 启动！全营地超频运转！');
+  toast(met ? '🔥 矿脉狂热启动！山谷天降彩虹流星晶，快顺着金色指引去敲碎！' : '🔥 矿脉狂热 2.5× 启动！全营地超频运转！');
   save();
   wallet();
   worklineUI();
@@ -1533,17 +1886,51 @@ async function act(a) {
     doCollectIngots();
     return;
   }
-  if (a === 'smelt-1' || a === 'smelt-all') {
-    const cnt = a === 'smelt-1' ? 1 : 999;
-    const added = queueSmelt(state, cnt);
+  if (a === 'claim-expedition') {
+    doClaimExpedition();
+    return;
+  }
+  if (a.startsWith('exp-')) {
+    const id = a.slice(4);
+    if (startExpedition(state, id)) {
+      chord([440, 587.33, 880], 0.05, 0.04);
+      toast('奶蛙斥候小队已出发执行「' + expeditions[id].name + '」！');
+    }
+  } else if (a.startsWith('wonder-')) {
+    const id = a.slice(7);
+    const res = buildWonder(state, id);
+    if (res) {
+      playFever();
+      world?.syncCamp(state, 'wonder-' + id);
+      toast(
+        res.completed
+          ? '🏛️ 奇观「' + res.name + '」正式竣工！永久效果激活，获赠 +' + res.starlight + ' 星辉点数✦！'
+          : '🏗️ 「' + res.name + '」第 ' + res.stage + ' 期建设完成！3D 营地中已拔地而起！',
+      );
+    }
+  } else if (a.startsWith('star-')) {
+    const id = a.slice(5);
+    if (buyConstellation(state, id)) {
+      playFever();
+      world?.celebrate(0x7ef7ff, 26);
+      toast('✨ 已点亮星轨天赋「' + constellations[id].name + '」Lv.' + state.constellations[id]);
+    }
+  } else if (a.startsWith('smeltzone-')) {
+    smeltZonePick = +a.slice(10);
+    openPanel('smelt');
+    return;
+  } else if (a === 'smelt-1' || a === 'smelt-all') {
+    const maxZ = state.astral?.open ? 4 : state.open - 1;
+    const zPick = smeltZonePick !== null && smeltZonePick <= maxZ ? smeltZonePick : state.zone;
+    const added = queueSmelt(state, a === 'smelt-1' ? 1 : 999, zPick);
     if (added > 0) {
       tone(580, 0.14, 'triangle', 0.04);
       world?.syncCamp(state);
-      toast('已投入熔炉炼制 ×' + added + ' 块！趁热点击「鼓风加炭」可触发双倍出锭');
+      toast('已投入熔炉炼制 ×' + added + ' 块！趁热点击「鼓风加炭」可暴击双倍出锭');
     }
   } else if (a === 'stoke-smelt') {
     const now = performance.now();
-    if (now - lastStoke < 240) return;
+    if (now - lastStoke < 220) return;
     lastStoke = now;
     const q = 1 - Math.abs(heatValue() - 0.5) * 2;
     const res = stokeSmelter(state, q);
@@ -1621,7 +2008,7 @@ async function act(a) {
     tone(600);
     save();
     wallet();
-    toast('画质已切换为：' + qualityLabels[state.quality].name + '（' + qualityLabels[state.quality].desc + '）');
+    toast('画质已切换为：' + qualityLabels[state.quality].name);
     return;
   } else if (a.startsWith('quality-')) {
     const q = a.slice(8);
@@ -1703,15 +2090,17 @@ async function act(a) {
     state.sound = !state.sound;
     if (state.sound) tone(620);
   } else if (a === 'do-prestige') {
-    if (prestige(state)) {
+    const res = prestige(state);
+    if (res) {
       playFever();
       state.hotOre = Math.floor(Math.random() * 3);
       state.hotIngot = 0;
+      smeltZonePick = 0;
       world?.switch(state, 'field');
       regionUI();
       worklineUI();
       closePanel();
-      toast('新纪元开启！开拓星 ×' + state.charters + '，全局收益 ×' + globalMult(state).toFixed(2));
+      toast('🌟 新纪元开启！获得 +' + res.starlight + ' 星辉✦，开拓星 ×' + res.charters + '！');
     }
   } else if (a.startsWith('skin-')) {
     const i = +a.slice(5);
@@ -1729,6 +2118,7 @@ async function act(a) {
     if (travel(state, +a.slice(7))) {
       state.hotOre = state.zone * 3 + Math.floor(Math.random() * 3);
       state.hotIngot = state.zone;
+      smeltZonePick = state.zone;
       state.orders = [];
       ensureOrders(state);
       world?.switch(state, 'field');
@@ -1736,10 +2126,18 @@ async function act(a) {
       worklineUI();
       closePanel();
       playFever();
-      toast('抵达新矿区「' + zones[state.zone].name + '」！');
+      toast('抵达「' + getZone(state.zone).name + '」！');
     }
   } else if (a.startsWith('fight-')) {
     startDuel('pve', +a.slice(6));
+    return;
+  } else if (a === 'rift-next') {
+    const next = (duel?.index || 0) + 1;
+    endDuel();
+    startDuel('rift', next);
+    return;
+  } else if (a.startsWith('rift-')) {
+    startDuel('rift', +a.slice(5));
     return;
   } else if (a === 'local-duel') {
     startDuel('local');
@@ -1758,8 +2156,9 @@ async function act(a) {
     closePanel();
     return;
   } else if (['finish', 'next-fight', 'exit-duel'].includes(a)) {
+    const wasRift = duel?.mode === 'rift';
     endDuel();
-    if (a === 'next-fight') openPanel('portal');
+    if (a === 'next-fight') openPanel(wasRift ? 'rift' : 'portal');
     return;
   } else if (['host', 'join', 'accept', 'copy-code', 'reset-net'].includes(a)) {
     await signal(a);
@@ -1932,7 +2331,7 @@ function tick(now) {
     if (worldReady && !duel && !world.cavern && !world.meteor) {
       meteorTimer -= 0.12;
       if (meteorTimer <= 0) {
-        meteorTimer = 68;
+        meteorTimer = (state.wonders?.observatory || 0) >= 3 ? 34 : 68;
         if (world.spawnMeteor()) {
           chord([659.25, 880, 1174.66, 1567.98], 0.055, 0.042);
           toast('🌠 彩虹流星晶降落在山谷中！顺着金色指引赶去敲碎赢大奖！');
@@ -1966,6 +2365,7 @@ else if (offline) {
   if (offline.coins) parts.push('+' + fmt(offline.coins) + ' 金币');
   if (offline.items) parts.push('+' + fmt(offline.items) + ' 矿石');
   if (offline.smelted) parts.push('+' + offline.smelted + ' 精炼锭');
+  if (offline.expReady) parts.push('远征队已凯旋');
   toast('欢迎回来！离线收益：' + parts.join(' · '));
 }
 

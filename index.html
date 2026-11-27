@@ -28,6 +28,7 @@
      <div class="purse">
        <span class="pillStat gold" title="金币"><i data-i="coin"></i><b id="gold">60</b></span>
        <span class="pillStat shard" title="战利晶片"><i data-i="gem"></i><b id="shards">0</b></span>
+       <span class="pillStat star" id="starPill" title="星辉点数（点亮星轨天赋树）" hidden>✦<b id="starlight">0</b></span>
        <span class="pillStat rate" id="rateTag" title="实时产出速率" hidden></span>
      </div>
    </div>
@@ -59,12 +60,21 @@
  </div>
 
  <div id="workDeck" class="explore">
-   <div class="semiAlerts" id="semiAlerts"></div>
+   <!-- Persistent alert buttons: NEVER destroyed mid-click! -->
+   <div class="semiAlerts" id="semiAlerts">
+     <button class="workBtn collect" id="alertMine" data-action="harvest-mine" hidden></button>
+     <button class="workBtn collectGold" id="alertHaul" data-action="harvest-haul" hidden></button>
+     <button class="workBtn collectGold" id="alertIngot" data-action="collect-ingots" hidden></button>
+     <button class="workBtn collectExp" id="alertExp" data-action="claim-expedition" hidden></button>
+   </div>
    <div id="workline">
      <div class="workCore" id="workCore"></div>
      <div class="feverWrap" id="feverWrap" title="鼓劲加速、野外敲晶或收矿可充能，满 100% 手动引爆 2.5× 黄金狂热！">
-       <span class="feverLabel" id="feverLabel">共振 0%</span>
-       <span class="feverMeter"><i id="feverFill"></i></span>
+       <button class="workBtn feverGo" id="feverTriggerBtn" data-action="trigger-fever" hidden>🔥 引爆狂热 2.5×</button>
+       <span class="feverBox" id="feverBox">
+         <span class="feverLabel" id="feverLabel">共振 0%</span>
+         <span class="feverMeter"><i id="feverFill"></i></span>
+       </span>
      </div>
    </div>
  </div>
@@ -77,19 +87,19 @@
  </div>
 
  <nav class="tools" aria-label="随身菜单">
-   <button data-action="panel-camp" class="explore t-camp" id="btnCamp" title="营地扩建与半自动设施（C）">
+   <button data-action="panel-camp" class="explore t-camp" id="btnCamp" title="营地扩建、奇观与远征（C）">
      <span class="tIcon"><i data-i="camp"></i></span><span class="tText">营地</span><kbd>C</kbd><em class="badgeDot" hidden></em>
    </button>
-   <button data-action="panel-smelt" class="explore t-smelt" id="btnSmelt" title="烈焰精炼熔炉（R）">
+   <button data-action="panel-smelt" class="explore t-smelt" id="btnSmelt" title="烈焰精炼熔炉与枪甲（R）">
      <span class="tIcon"><i data-i="forge"></i></span><span class="tText">熔炉</span><kbd>R</kbd><em class="badgeDot" hidden></em>
    </button>
-   <button data-action="panel-orders" class="explore t-orders" id="btnOrders" title="悬赏订单与里程碑（Q）">
+   <button data-action="panel-orders" class="explore t-orders" id="btnOrders" title="悬赏订单、里程碑与 3D 图鉴（Q）">
      <span class="tIcon"><i data-i="list"></i></span><span class="tText">订单</span><kbd>Q</kbd><em class="badgeDot" hidden></em>
    </button>
-   <button data-action="panel-bag" class="t-bag" title="背包、金锭与圣物（B）">
-     <span class="tIcon"><i data-i="bag"></i></span><span class="tText">背包</span><kbd>B</kbd>
+   <button data-action="panel-bag" class="t-bag" id="btnBag" title="背包、圣物与星轨天赋（B）">
+     <span class="tIcon"><i data-i="bag"></i></span><span class="tText">背包</span><kbd>B</kbd><em class="badgeDot" hidden></em>
    </button>
-   <button data-action="panel-map" class="explore t-map" title="勘探图与矿区远行（M）">
+   <button data-action="panel-map" class="explore t-map" title="勘探图、五大矿区与无尽裂隙（M）">
      <span class="tIcon"><i data-i="map"></i></span><span class="tText">地图</span><kbd>M</kbd>
    </button>
    <button id="settings" class="t-set" title="画质与游戏菜单（Esc）">
@@ -102,7 +112,7 @@
 
  <section id="battleHud" hidden aria-label="对战"></section>
  <div id="toast" role="status" aria-live="polite"></div>
- <div id="loading"><i data-i="compass"></i><span>正在搭建 3D 山谷与模型图鉴…</span></div>
+ <div id="loading"><i data-i="compass"></i><span>正在搭建 3D 山谷与全模型图鉴…</span></div>
 </main>
 
 <dialog id="modal">

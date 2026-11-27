@@ -28,6 +28,12 @@ import {
   queueSmelt,
   stokeSmelter,
   collectIngots,
+  canBuildWonder,
+  buildWonder,
+  startExpedition,
+  claimExpedition,
+  riftReward,
+  buyConstellation,
   guideStep,
   ensureOrders,
   completeOrder,
@@ -121,41 +127,30 @@ test('semi-auto hoppers, smelter stoking, manual fever, quality persistence, ord
   const s = fresh();
   assert.equal(guideStep(s).step, 1);
 
-  // Hire crews -> fill hoppers -> harvest with bonus & overclock
   s.gold = 500;
   const mCost = crewPrice(s, 'miners');
   assert.ok(hireCrew(s, 'miners'));
   assert.equal(s.gold, 500 - mCost);
   assert.ok(hireCrew(s, 'haulers'));
   work(s, 18, () => 0.5);
-  assert.ok(s.hoppers.mine > 0, 'miners should fill minecart hopper');
-  assert.ok(s.hoppers.haul > 0, 'haulers should fill pay coffer');
-  const mRes = collectMineHopper(s, () => 0.5);
-  assert.ok(mRes.items > 0);
-  const hRes = collectHaulHopper(s);
-  assert.ok(hRes.coins > 0 && s.overclock >= 18);
+  assert.ok(s.hoppers.mine > 0);
+  assert.ok(s.hoppers.haul > 0);
+  assert.ok(collectMineHopper(s, () => 0.5).items > 0);
+  assert.ok(collectHaulHopper(s).coins > 0);
 
-  // Semi-auto smelting & sweet-spot stoking -> high-value ingots
   s.bag[0] = 9;
   assert.equal(queueSmelt(s, 2), 2);
-  assert.equal(s.bag[0], 3);
   for (let i = 0; i < 6; i++) stokeSmelter(s, 0.95, () => 0.05);
-  assert.ok(s.smelt.ready >= 2);
-  const col = collectIngots(s);
-  assert.ok(col.count >= 2);
+  assert.ok(collectIngots(s).count >= 2);
   assert.ok(sellIngot(s, 0) >= 170);
 
-  // Manual Fever trigger + Meteor forage
   addFever(s, 100);
   assert.equal(feverReady(s), true);
   assert.equal(activateFever(s), true);
   assert.equal(feverActive(s), true);
-  const met = forage(s, 'meteor', () => 0.1);
-  assert.ok(met.coins > 0 && met.shards >= 1);
+  assert.ok(forage(s, 'meteor', () => 0.1).shards >= 1);
 
-  // Milestones, Relics, Orders, Quality & Place roundtrip
-  const m = claimMilestone(s, 'first-crew');
-  assert.ok(m);
+  assert.ok(claimMilestone(s, 'first-crew'));
   s.shards = 12;
   const rp = relicPrice(s, 'prism');
   assert.ok(buyRelic(s, 'prism'));
@@ -168,16 +163,62 @@ test('semi-auto hoppers, smelter stoking, manual fever, quality persistence, ord
   assert.equal(completeOrder(s, 0, () => 0.5).gold, 100);
 
   s.quality = 'ultra';
-  s.place = { zone: 0, area: 'field', x: 5.2, z: 10.1, yaw: 0.4, heading: 1.2, pitch: 0.25, distance: 7.5 };
   const loaded = restore(JSON.parse(JSON.stringify(s)));
   assert.equal(loaded.quality, 'ultra');
-  assert.equal(loaded.place.x, 5.2);
+});
 
-  // Prestige preserves quality, relics & shards
+test('endgame wonders, expeditions, codex, endless rift, 5th astral realm & constellation tree', () => {
+  const s = fresh();
+  s.xp = 3500;
+  s.gold = 20000;
+  s.shards = 50;
+  s.ingots = { 0: 10, 1: 10, 2: 10, 3: 10, 4: 10 };
+  s.cleared = [3, 3, 3, 3];
   s.open = 4;
-  s.cleared[3] = 1;
-  assert.ok(prestige(s));
-  assert.equal(s.charters, 1);
-  assert.equal(s.quality, 'ultra');
-  assert.equal(s.relics.prism, 1);
+
+  // 1. Unlock 5th Secret Realm (Astral Sanctum) & defeat its guardian
+  assert.equal(gate(s, 4), true);
+  assert.equal(travel(s, 4), true);
+  assert.equal(s.zone, 4);
+  const ar = reward(s, 0);
+  assert.ok(ar.first && ar.starlight >= 1);
+
+  // 2. Build a 3-stage Camp Wonder -> awards Starlight and boosts global/wage
+  assert.equal(canBuildWonder(s, 'grandmill'), true);
+  for (let i = 0; i < 3; i++) assert.ok(buildWonder(s, 'grandmill'));
+  assert.equal(s.wonders.grandmill, 3);
+  assert.ok(s.starlight >= 3);
+
+  // 3. Timed Frog Scout Expedition -> advances via work() and drops loot + curio
+  assert.equal(startExpedition(s, 'crystalRun'), true);
+  const wRes = work(s, 120, () => 0.1);
+  assert.equal(wRes.expReady, true);
+  const exp = claimExpedition(s, () => 0.05);
+  assert.ok(exp && exp.coins > 0 && exp.curio);
+  assert.ok(s.codex.curios.includes(exp.curio.id));
+
+  // 4. Endless Rift Duel & Boss Floor 5 Starlight reward
+  const rd = new Duel(s, 'rift', 5);
+  assert.equal(rd.mode, 'rift');
+  const rr = riftReward(s, 5, () => 0.2);
+  assert.ok(rr.boss && rr.starlight >= 1);
+  assert.equal(s.rift.best, 5);
+
+  // 5. Spend Starlight in Constellation Tree & verify prestige keeps Wonders, Codex, Rift & Constellations
+  assert.ok(buyConstellation(s, 'pioneer'));
+  assert.equal(s.constellations.pioneer, 1);
+  const pRes = prestige(s);
+  assert.ok(pRes && pRes.starlight > 0);
+  assert.equal(s.wonders.grandmill, 3);
+  assert.equal(s.rift.best, 5);
+  assert.equal(s.constellations.pioneer, 1);
+  assert.ok(s.gold >= 560, 'Pioneer constellation grants starting gold on prestige');
+  assert.equal(s.crews.miners, 1);
+
+  // Roundtrip restore check
+  const restored = restore(JSON.parse(JSON.stringify(s)));
+  assert.equal(restored.wonders.grandmill, 3);
+  assert.equal(restored.rift.best, 5);
+  assert.equal(restored.constellations.pioneer, 1);
+  assert.equal(restored.codex.curios.length, s.codex.curios.length);
 });

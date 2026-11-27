@@ -50,7 +50,7 @@ import {
   mix,
   smooth,
 } from './terrain.js';
-import { zones } from './rules.js';
+import { getZone } from './rules.js';
 
 export const biomes = [
   {
@@ -109,6 +109,21 @@ export const biomes = [
     hemi: [0xf3d8ff, 0x7e6d88, 1.48],
     sun: [0xffd2be, 2.45],
   },
+  {
+    // Zone 4: Astral Sanctum (5th Endgame Cosmic Aurora Realm!)
+    grasses: [0x486e82, 0x669ab0, 0x365269],
+    leaf: [0x589eb8, 0x82d1e0, 0x6b70b5],
+    spruce: [0x2b5d73, 0x3e7d94, 0x589cb5],
+    flower: 0x7ef7ff,
+    roof: [0x4b5c94, 0x6670b0, 0x826ca8, 0x3b4d7d],
+    fog: 0x7d97bf,
+    sky: [0x1c2b5e, 0x8be0e8],
+    waterDeep: [0.05, 0.18, 0.38],
+    waterShallow: [0.18, 0.56, 0.72],
+    mote: 0x8efaff,
+    hemi: [0xd4f4ff, 0x53668f, 1.55],
+    sun: [0xffe7c2, 2.5],
+  },
 ];
 
 const skyVertex =
@@ -142,17 +157,17 @@ void main(){
  float cloud=smoothstep(.50,.68,n1)*smoothstep(.03,.16,h);
  vec3 cloudLit=mix(vec3(1.,.93,.80),vec3(1.,.84,.66),clamp((n1-n2)*4.+.35,0.,1.));
  c=mix(c,cloudLit,cloud*.68);
- // Northern aurora shimmer in Zone 2 (Frost).
- if(zone>1.5 && zone<2.5){
+ // Northern aurora shimmer in Zone 2 (Frost) & Zone 4 (Astral Sanctum).
+ if((zone>1.5 && zone<2.5) || zone>3.5){
   float wave=sin(d.x*6.+t*.35+sin(d.z*4.-t*.2))*.5+.5;
-  float band=smoothstep(.16,.38,h)*smoothstep(.68,.32,h)*smoothstep(.52,.92,wave);
-  c+=vec3(.18,.52,.46)*band*.28;
+  float band=smoothstep(.14,.36,h)*smoothstep(.72,.30,h)*smoothstep(.48,.90,wave);
+  c+=(zone>3.5 ? vec3(.24,.68,.82) : vec3(.18,.52,.46))*band*(zone>3.5 ? .42 : .28);
  }
- // Subtle twilight stars in Zone 3 (Amethyst Deep).
+ // Subtle twilight stars in Zone 3 (Amethyst) & Zone 4 (Astral Sanctum).
  if(zone>2.5){
   vec2 sg=floor(d.xz/(d.y+.25)*65.);
-  float st=step(.992,hash(sg))*smoothstep(.18,.48,h)*(.65+.35*sin(t*2.4+hash(sg)*30.));
-  c+=vec3(1.,.93,1.)*st*.65;
+  float st=step(.991,hash(sg))*smoothstep(.16,.46,h)*(.65+.35*sin(t*2.4+hash(sg)*30.));
+  c+=vec3(.92,.96,1.)*st*(zone>3.5 ? .88 : .65);
  }
  // Crisp sun disc.
  c=mix(c,vec3(1.,.96,.80),smoothstep(.9978,.9995,sun));
@@ -189,13 +204,15 @@ export function mountains(zone) {
   const g = group(),
     rng = seed(271 + zone),
     pal =
-      zone === 3
-        ? [0xd2b3c2, 0xa892b0, 0x7b7594]
-        : zone === 1
-          ? [0xe4c29b, 0xc79f79, 0xa6866a]
-          : zone === 2
-            ? [0xd7e4e2, 0xa7c0c4, 0x799aa3]
-            : [0xc5cdb8, 0x99b3a7, 0x6f968a];
+      zone === 4
+        ? [0x82a7d6, 0x5c7eb5, 0x3b588f]
+        : zone === 3
+          ? [0xd2b3c2, 0xa892b0, 0x7b7594]
+          : zone === 1
+            ? [0xe4c29b, 0xc79f79, 0xa6866a]
+            : zone === 2
+              ? [0xd7e4e2, 0xa7c0c4, 0x799aa3]
+              : [0xc5cdb8, 0x99b3a7, 0x6f968a];
   for (let layer = 0; layer < 3; layer++) {
     const verts = [],
       colors = [],
@@ -255,7 +272,7 @@ function fieldFloor(zone) {
   const leaf = new T.Color(pal.grasses[0]),
     sunny = new T.Color(pal.grasses[1]),
     dark = new T.Color(pal.grasses[2]),
-    soil = new T.Color([0xc0a375, 0xc0986c, 0xb8bcb3, 0x9f8a83][zone]),
+    soil = new T.Color([0xc0a375, 0xc0986c, 0xb8bcb3, 0x9f8a83, 0x7d92ab][zone] || 0xc0a375),
     sand = new T.Color(0xc4b897),
     c = new T.Color();
   for (let i = 0; i < pos.count; i++) {
@@ -568,7 +585,7 @@ function atmosphere(zone, isCave = false, quality = 'high') {
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(positions, 3));
   geo.setAttribute('aPhase', new T.BufferAttribute(phases, 1));
-  const color = isCave ? zones[zone].gem : biomes[zone].mote;
+  const color = isCave ? getZone(zone).gem : biomes[zone].mote;
   const snow = !isCave && zone === 2 ? 1 : 0;
   const ember = !isCave && zone === 3 ? 1 : 0;
   const mat = new T.ShaderMaterial({
@@ -638,6 +655,10 @@ function woodland(layout, g, zone, rng) {
     [-22.5, -8.4, 9.5],
     [39, 20, 10.0],
     [0.5, -13.5, 7.5],
+    [17.5, -1.5, 7.2],
+    [-29.5, -13.5, 7.2],
+    [-15.5, -33.5, 8.2],
+    [9.0, -24.5, 8.5],
     [1, 23, 13],
     [-4, 6, 11],
     [10, 4, 6],
@@ -720,7 +741,7 @@ function flags(root, a, b) {
 }
 
 export function field(zone, quality = 'high') {
-  const z = zones[zone],
+  const z = getZone(zone),
     pal = biomes[zone],
     p = group(),
     detail = group(),
@@ -935,7 +956,7 @@ export function cavern(zone, quality = 'high') {
     actors = group(),
     g = group(),
     rng = seed(13 + zone),
-    ore = zones[zone],
+    ore = getZone(zone),
     blocks = [];
   const layout = { area: 'cave', bounds: CAVE, sites: caveSites, blocks, p, fx, actors };
   const floor = mesh(g, new T.PlaneGeometry(115, 112, 24, 24), 0x485252, 0, -0.09, 0);
@@ -1020,7 +1041,7 @@ export function arena(zone, quality = 'high') {
     actors = group(),
     g = group(),
     r = seed(928),
-    q = zones[zone];
+    q = getZone(zone);
   const base = mesh(g, new T.PlaneGeometry(220, 220), biomes[zone].grasses[0], 0, -0.4, 0);
   base.rotation.x = -Math.PI / 2;
   cyl(g, 0, -0.01, 0, 11.8, 12.3, 0.4, q.stone, 16);

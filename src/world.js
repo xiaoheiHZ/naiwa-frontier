@@ -9,6 +9,7 @@ import {
   haulStation,
   smelterComplex,
   resonanceTower,
+  wonderModel,
 } from './scenery.js';
 import {
   clamp,
@@ -23,7 +24,7 @@ import {
   wildCaveSpots,
   meteorSpots,
 } from './terrain.js';
-import { zones, feverActive, mineHopperCap, haulHopperCap } from './rules.js';
+import { getZone, feverActive, mineHopperCap, haulHopperCap } from './rules.js';
 import { drawMini } from './atlas.js';
 import { generateThumbnails } from './thumbnails.js';
 
@@ -505,15 +506,14 @@ export class World {
     this.hero.position.y = ground(this.hero.position.x, this.hero.position.z, l.area);
 
     if (this.battle) {
-      this.foe = put(
-        this.root,
-        frog(mode === 'pvp' ? 1 : ((this.zone + Number(mode)) % 3) + 1, 'enemy'),
-        1.55,
-        0.22,
-        -6.05,
-        1.18,
-        -0.237,
-      );
+      const enemyStyle =
+        mode === 'pvp'
+          ? 1
+          : mode === 'rift'
+            ? 3
+            : ((this.zone + Number(mode)) % 3) + 1;
+      const foeScale = mode === 'rift' && Number(point?.floor) % 5 === 0 ? 1.48 : 1.18;
+      this.foe = put(this.root, frog(enemyStyle, 'enemy'), 1.55, 0.22, -6.05, foeScale, -0.237);
       this.foe.traverse((o) => {
         if (o.isMesh) {
           o.castShadow = true;
@@ -559,12 +559,17 @@ export class World {
     const fev = feverActive(state) ? 1 : 0;
     const ov = (state.overclock || 0) > 0 ? 1 : 0;
 
+    const w = state.wonders || {};
     const sig = [
       this.cavern ? 'c' : 'f',
       mLv,
       hLv,
       sLv,
       bLv,
+      w.grandmill || 0,
+      w.sunforge || 0,
+      w.observatory || 0,
+      w.sanctum || 0,
       mStage,
       hStage,
       smActive,
@@ -579,7 +584,7 @@ export class World {
     disposeScene(this.campGroup);
 
     const area = this.cavern ? 'cave' : 'field';
-    const gem = zones[this.zone].gem;
+    const gem = getZone(this.zone).gem;
     const enableCast = (obj) => {
       obj.traverse((o) => {
         if (o.isMesh) {
@@ -653,6 +658,25 @@ export class World {
         }
       }
     }
+
+    // 5. Monumental 3D Camp Wonders rising in the village!
+    if (!this.cavern) {
+      const wonderSpots = {
+        grandmill: [17.5, -1.5, -0.35],
+        sunforge: [-29.5, -13.5, 0.3],
+        observatory: [-15.5, -33.5, 0.15],
+        sanctum: [9.0, -24.5, -0.2],
+      };
+      for (const [wid, [wx, wz, wyaw]] of Object.entries(wonderSpots)) {
+        const stage = w[wid] || 0;
+        if (stage <= 0) continue;
+        const wm = enableCast(wonderModel(wid, stage));
+        put(this.campGroup, wm, wx, ground(wx, wz, area), wz, 1.0, wyaw);
+        if (celebrateKey === 'wonder-' + wid) {
+          this.burst(new T.Vector3(wx, ground(wx, wz, area) + 4.5, wz), 0xffe26a, 44, 'spark');
+        }
+      }
+    }
   }
 
   populateWilds(initial = false) {
@@ -663,7 +687,7 @@ export class World {
       (this.cavern ? 5 : 9) + Math.floor((this.state?.crews?.beacon || 0) / 3),
     );
     const used = new Set(this.wildNodes.map((n) => n.spotIdx));
-    const gem = zones[this.zone].gem;
+    const gem = getZone(this.zone).gem;
 
     const addSpot = (spot, idx) => {
       if (used.has(idx) || !walkable(spot.x, spot.z, this.layout, 0.22)) return;
@@ -739,7 +763,7 @@ export class World {
     this.wildNodes.splice(idx, 1);
     const pos = new T.Vector3(node.x, node.y + 0.85, node.z);
     const screen = this.project(pos);
-    this.burst(pos, node.kind === 'chest' ? 0xffd864 : zones[this.zone].gem, 20, node.kind);
+    this.burst(pos, node.kind === 'chest' ? 0xffd864 : getZone(this.zone).gem, 20, node.kind);
     this.wildGroup.remove(node.obj);
     if (this.nearestWild === node) this.nearestWild = null;
     this.events.forage?.(node.kind, screen);
@@ -841,7 +865,7 @@ export class World {
     this.hero.position.set(pose.x, ground(pose.x, pose.z, this.layout.area), pose.z);
     this.yaw = pose.yaw;
     this.hero.rotation.y = pose.yaw + Math.PI;
-    this.celebrate(zones[this.zone].gem, 16);
+    this.celebrate(getZone(this.zone).gem, 16);
     this.updateCamera(1, true);
     this.pulse(true);
   }
@@ -1302,7 +1326,7 @@ export class World {
   }
 
   siteName(id) {
-    return id?.startsWith('vein') ? zones[this.zone].ore[Number(id.slice(-1))] : this.layout.sites[id]?.name;
+    return id?.startsWith('vein') ? getZone(this.zone).ore[Number(id.slice(-1))] : this.layout.sites[id]?.name;
   }
 
   updateParticles(dt) {
