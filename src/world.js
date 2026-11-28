@@ -18,12 +18,17 @@ import {
   route,
   sites,
   caveSites,
+  citySites,
+  homeSites,
   spawn,
+  citySpawn,
   starterWildSpots,
   wildFieldSpots,
   wildCaveSpots,
   meteorSpots,
 } from './terrain.js';
+import { cityField, homeInterior, railStationModel } from './cityScene.js';
+import { RAIL_COST } from './cityRules.js';
 import { getZone, feverActive, mineHopperCap, haulHopperCap } from './rules.js';
 import { drawMini } from './atlas.js';
 import { generateThumbnails } from './thumbnails.js';
@@ -198,7 +203,7 @@ export class World {
     this.look = new T.Vector3();
     this.proj = new T.Vector3();
     this.keys = new Set();
-    this.stick = { x: 0, y: 0 };
+    this.stick = { x: 0, y: 0, sprint: false };
     this.yaw = 0.035;
     this.pitch = 0.27;
     this.distance = 7.55;
@@ -283,13 +288,37 @@ export class World {
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.clearInput());
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    const activeTouches = new Map();
+    let pinchDist = 0;
     canvas.addEventListener('pointerdown', (e) => {
-      if (paused() || this.battle || drag || e.button > 2) return;
+      if (paused() || this.battle || e.button > 2) return;
+      if (e.pointerType === 'touch') {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouches.size === 2) {
+          const pts = [...activeTouches.values()];
+          pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          drag = null;
+          return;
+        }
+      }
+      if (drag) return;
       canvas.setPointerCapture(e.pointerId);
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY, moved: false };
       canvas.classList.add('looking');
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouches.size === 2) {
+          const pts = [...activeTouches.values()];
+          const nd = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (pinchDist > 0) {
+            this.distance = clamp(this.distance - (nd - pinchDist) * 0.028, 4.25, 12.5);
+          }
+          pinchDist = nd;
+          return;
+        }
+      }
       if (!drag || drag.id !== e.pointerId) return;
       const dx = e.clientX - drag.x,
         dy = e.clientY - drag.y;
@@ -297,20 +326,24 @@ export class World {
       drag.y = e.clientY;
       if (Math.hypot(e.clientX - drag.ox, e.clientY - drag.oy) > 5) drag.moved = true;
       if (drag.moved) {
-        this.yaw -= dx * (e.pointerType === 'touch' ? 0.0064 : 0.005);
-        this.pitch = clamp(this.pitch + dy * 0.0038, -0.06, 0.92);
+        this.yaw -= dx * (e.pointerType === 'touch' ? 0.0072 : 0.005);
+        this.pitch = clamp(this.pitch + dy * (e.pointerType === 'touch' ? 0.0046 : 0.0038), -0.06, 0.92);
       }
     });
     // Removed click-to-walk! Short left-click performs active swing/harvest/interact instead.
     canvas.addEventListener('pointerup', (e) => {
+      activeTouches.delete(e.pointerId);
+      if (activeTouches.size < 2) pinchDist = 0;
       if (!drag || drag.id !== e.pointerId) return;
-      const tap = !drag.moved && e.button === 0;
+      const tap = !drag.moved && (e.button === 0 || e.pointerType === 'touch');
       drag = null;
       canvas.classList.remove('looking');
       if (tap && !paused() && !this.battle) this.swingAction();
     });
     for (const ev of ['pointercancel', 'lostpointercapture'])
-      canvas.addEventListener(ev, () => {
+      canvas.addEventListener(ev, (e) => {
+        activeTouches.delete(e.pointerId);
+        if (activeTouches.size < 2) pinchDist = 0;
         drag = null;
         canvas.classList.remove('looking');
       });
@@ -329,12 +362,16 @@ export class World {
       let id = null;
       const aim = (e) => {
         const r = stick.getBoundingClientRect(),
-          lim = r.width * 0.34,
+          lim = r.width * 0.36,
           dx = e.clientX - r.left - r.width / 2,
           dy = e.clientY - r.top - r.height / 2,
-          d = Math.max(lim, Math.hypot(dx, dy));
-        this.stick.x = dx / d;
-        this.stick.y = dy / d;
+          raw = Math.hypot(dx, dy),
+          d = Math.max(lim, raw);
+        const mag = raw < 6 ? 0 : Math.min(1, raw / lim);
+        this.stick.x = mag ? (dx / d) : 0;
+        this.stick.y = mag ? (dy / d) : 0;
+        this.stick.sprint = raw > lim * 0.92;
+        stick.classList.toggle('sprinting', this.stick.sprint);
         nub.style.transform = 'translate(' + this.stick.x * lim + 'px,' + this.stick.y * lim + 'px)';
       };
       stick.addEventListener('pointerdown', (e) => {
@@ -342,6 +379,7 @@ export class World {
         e.preventDefault();
         stick.setPointerCapture(e.pointerId);
         id = e.pointerId;
+        stick.classList.add('active');
         aim(e);
       });
       stick.addEventListener('pointermove', (e) => {
@@ -351,6 +389,8 @@ export class World {
         if (e.pointerId !== id) return;
         id = null;
         this.stick.x = this.stick.y = 0;
+        this.stick.sprint = false;
+        stick.classList.remove('active', 'sprinting');
         nub.style.transform = '';
       };
       for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(ev, release);
@@ -360,6 +400,7 @@ export class World {
   clearInput() {
     this.keys.clear();
     this.stick.x = this.stick.y = 0;
+    this.stick.sprint = false;
   }
 
   async init(s) {
@@ -380,7 +421,16 @@ export class World {
   }
 
   resume(s) {
-    const pos = s.place?.zone === s.zone ? s.place : null;
+    if (s.cityMode === 'home' && s.rail?.built && s.city?.house) {
+      this.switch(s, 'home');
+      return;
+    }
+    if (s.cityMode === 'city' && s.rail?.built) {
+      const pos = s.place?.area === 'city' ? s.place : null;
+      this.switch(s, 'city', pos);
+      return;
+    }
+    const pos = s.place?.zone === s.zone && (s.place?.area === 'field' || s.place?.area === 'cave') ? s.place : null;
     this.switch(s, pos?.area === 'cave' ? 'cave' : 'field', pos);
   }
 
@@ -390,7 +440,7 @@ export class World {
     const p = this.hero.position;
     return {
       zone: this.zone,
-      area: this.cavern ? 'cave' : 'field',
+      area: this.homeArea ? 'home' : this.cityArea ? 'city' : this.cavern ? 'cave' : 'field',
       x: +p.x.toFixed(2),
       z: +p.z.toFixed(2),
       yaw: +this.yaw.toFixed(4),
@@ -416,8 +466,10 @@ export class World {
 
     this.state = state;
     this.zone = state.zone;
-    this.cavern = mode === 'cave' || point?.area === 'cave';
-    this.battle = mode !== 'field' && mode !== 'cave' && mode != null;
+    this.cityArea = mode === 'city' || point?.area === 'city';
+    this.homeArea = mode === 'home' || point?.area === 'home';
+    this.cavern = !this.cityArea && !this.homeArea && (mode === 'cave' || point?.area === 'cave');
+    this.battle = !['field', 'cave', 'city', 'home'].includes(mode) && mode != null;
     this.beam = null;
     this.foe = null;
     this.flash = 0;
@@ -425,9 +477,13 @@ export class World {
 
     this.layout = this.battle
       ? arena(this.zone, this.quality)
-      : this.cavern
-        ? cavern(this.zone, this.quality)
-        : field(this.zone, this.quality);
+      : this.homeArea
+        ? homeInterior(state)
+        : this.cityArea
+          ? cityField(this.quality)
+          : this.cavern
+            ? cavern(this.zone, this.quality)
+            : field(this.zone, this.quality);
     const l = this.layout;
     this.root.add(l.p, l.actors, l.fx);
     this.campGroup = group();
@@ -436,8 +492,27 @@ export class World {
     this.fxParticles = group();
     this.root.add(this.campGroup, this.wildGroup, this.trailGroup, this.fxParticles);
 
-    const b = biomes[this.zone];
-    if (!this.cavern) {
+    const b = biomes[this.cityArea ? 0 : this.zone];
+    if (this.homeArea) {
+      this.skyMesh = null;
+      this.scene.background = new T.Color(0x1e293b);
+      this.scene.fog = null;
+      this.hemi.color.setHex(0xfff7e6);
+      this.hemi.groundColor.setHex(0x8d6e53);
+      this.hemi.intensity = 1.65;
+      this.sun.color.setHex(0xfff1d6);
+      this.sun.intensity = 1.7;
+    } else if (this.cityArea) {
+      this.skyMesh = sky(0);
+      this.root.add(this.skyMesh);
+      this.scene.background = new T.Color(0xbce3f2);
+      this.scene.fog = new T.Fog(0xc9e4ef, 68, 220);
+      this.hemi.color.setHex(0xfff8eb);
+      this.hemi.groundColor.setHex(0x8998a3);
+      this.hemi.intensity = 1.62;
+      this.sun.color.setHex(0xfff0cc);
+      this.sun.intensity = 2.4;
+    } else if (!this.cavern) {
       this.skyMesh = sky(this.zone);
       this.root.add(this.skyMesh, mountains(this.zone));
       this.scene.background = new T.Color(b.fog);
@@ -461,8 +536,14 @@ export class World {
       this.headlamp = lantern;
     }
 
-    const pos =
-      point && Number.isFinite(point.x) && walkable(point.x, point.z, l) ? point : this.cavern ? { x: 0, z: 13 } : spawn;
+    const defaultPos = this.homeArea
+      ? { x: 0, z: 2.6 }
+      : this.cityArea
+        ? citySpawn
+        : this.cavern
+          ? { x: 0, z: 13 }
+          : spawn;
+    const pos = point && Number.isFinite(point.x) && walkable(point.x, point.z, l) ? point : defaultPos;
     this.hero = put(
       this.root,
       frog(state.skin, 'scout'),
@@ -500,8 +581,12 @@ export class World {
     });
 
     this.yaw = Number.isFinite(point?.yaw) ? point.yaw : this.battle ? -0.19 : 0.035;
-    this.pitch = Number.isFinite(point?.pitch) ? clamp(point.pitch, -0.06, 0.92) : 0.27;
-    this.distance = Number.isFinite(point?.distance) ? clamp(point.distance, 4.25, 12.5) : 7.55;
+    this.pitch = Number.isFinite(point?.pitch) ? clamp(point.pitch, -0.06, 0.92) : this.homeArea ? 0.34 : 0.27;
+    this.distance = Number.isFinite(point?.distance)
+      ? clamp(point.distance, 4.25, 12.5)
+      : this.homeArea
+        ? 5.3
+        : 7.55;
     this.hero.rotation.y = point?.heading ?? this.yaw + Math.PI;
     this.hero.position.y = ground(this.hero.position.x, this.hero.position.z, l.area);
 
@@ -528,8 +613,10 @@ export class World {
       );
     } else {
       this.foeShield = null;
-      this.syncCamp(state);
-      this.populateWilds(true);
+      if (!this.cityArea && !this.homeArea) {
+        this.syncCamp(state);
+        this.populateWilds(true);
+      }
     }
 
     this.lastHud = -1000;
@@ -543,7 +630,7 @@ export class World {
 
   // Dramatic, unmistakably visible 3D camp expansion buildings & patrolling worker frogs!
   syncCamp(state, celebrateKey = null) {
-    if (!this.campGroup || this.battle) return;
+    if (!this.campGroup || this.battle || this.cityArea || this.homeArea) return;
     this.state = state;
     const c = state.crews || {};
     const mLv = c.miners || 0;
@@ -558,6 +645,8 @@ export class World {
     const smReady = (state.smelt?.ready || 0) > 0 ? 1 : 0;
     const fev = feverActive(state) ? 1 : 0;
     const ov = (state.overclock || 0) > 0 ? 1 : 0;
+    const railBuilt = state.rail?.built ? 1 : 0;
+    const railStep = Math.floor(((state.rail?.funded || 0) / RAIL_COST) * 4);
 
     const w = state.wonders || {};
     const sig = [
@@ -576,6 +665,8 @@ export class World {
       smReady,
       fev,
       ov,
+      railBuilt,
+      railStep,
       this.zone,
     ].join(':');
     if (sig === this.campSignature && !celebrateKey) return;
@@ -676,6 +767,15 @@ export class World {
           this.burst(new T.Vector3(wx, ground(wx, wz, area) + 4.5, wz), 0xffe26a, 44, 'spark');
         }
       }
+
+      // 6. North High-Speed Rail Station heading UP to the City!
+      const rBuilt = Boolean(state.rail?.built);
+      const rPct = Math.min(1, (state.rail?.funded || 0) / RAIL_COST);
+      const rs = enableCast(railStationModel(rBuilt, rPct));
+      put(this.campGroup, rs, -14, ground(-14, -55.5, area), -55.5, 1.0, 0);
+      if (celebrateKey === 'rail') {
+        this.burst(new T.Vector3(-14, ground(-14, -55.5, area) + 4.8, -55.5), 0x38bdf8, 52, 'spark');
+      }
     }
   }
 
@@ -770,9 +870,13 @@ export class World {
     this.pulse(true);
   }
 
-  // Short left-click action (replaces click-to-walk): tactile active swing/harvest without accidentally popping building modals!
+  // Short left-click action (replaces click-to-walk): tactile active swing/harvest without accidentally popping camp modals!
   swingAction() {
     if (this.battle || !this.hero) return;
+    if (this.cityArea || this.homeArea) {
+      if (this.nearest) this.events.use(this.nearest);
+      return;
+    }
     this.swingTime = 0.34;
     if (this.meteor && Math.hypot(this.hero.position.x - this.meteor.x, this.hero.position.z - this.meteor.z) < 4.2) {
       this.hitMeteor();
@@ -847,9 +951,10 @@ export class World {
       haul: { x: 38.2, z: 21.8, yaw: -0.35 },
       train: { x: 28.0, z: 36.2, yaw: 0.08 },
       travel: { x: 50.6, z: -23.5, yaw: -0.3 },
+      rail: { x: -14.0, z: -48.5, yaw: 0.0 },
     };
     if (presets[id]) return presets[id];
-    const pt = sites[id] || spawn;
+    const pt = this.layout?.sites[id] || sites[id] || citySites[id] || spawn;
     return { x: pt.x, z: pt.z, yaw: 0.035 };
   }
 
@@ -861,11 +966,11 @@ export class World {
     if (this.battle) return;
     const pt = this.layout?.sites[id];
     if (!pt) return;
-    const pose = this.cavern ? { x: pt.x, z: pt.z, yaw: 0.035 } : this.arrivalPose(id);
+    const pose = this.cavern || this.cityArea || this.homeArea ? { x: pt.x, z: pt.z, yaw: 0.035 } : this.arrivalPose(id);
     this.hero.position.set(pose.x, ground(pose.x, pose.z, this.layout.area), pose.z);
     this.yaw = pose.yaw;
     this.hero.rotation.y = pose.yaw + Math.PI;
-    this.celebrate(getZone(this.zone).gem, 16);
+    this.celebrate(this.cityArea ? 0x38bdf8 : getZone(this.zone).gem, 16);
     this.updateCamera(1, true);
     this.pulse(true);
   }
@@ -1099,8 +1204,9 @@ export class World {
     let dx = cy * lateral - sy * forward,
       dz = -sy * lateral - cy * forward;
     const bootMult = (1 + 0.12 * (this.state?.relics?.boots || 0)) * (feverActive(this.state || {}) ? 1.18 : 1);
-    const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    const speed = (sprinting ? 10.8 : 6.6) * bootMult;
+    const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.stick.sprint;
+    const inPool = this.cityArea && ground(p.x, p.z, 'city') < -0.2;
+    const speed = (inPool ? 4.8 : sprinting ? 10.8 : 6.8) * (this.cityArea ? 1.05 : bootMult);
     const length = Math.hypot(dx, dz),
       moving = length > 0.035;
     if (moving) {
@@ -1119,12 +1225,12 @@ export class World {
       }
       const facing = Math.atan2(dx, dz);
       this.hero.rotation.y += angle(this.hero.rotation.y, facing) * (1 - Math.exp(-dt * 14));
-      this.stepDust += dt * (sprinting ? 1.8 : 0.7);
+      this.stepDust += dt * (inPool ? 2.4 : sprinting ? 1.8 : 0.7);
       if (this.stepDust > 0.34 && this.air <= 0.05) {
         this.stepDust = 0;
         const foot = p.clone();
-        foot.y += 0.08;
-        this.burst(foot, 0xe2d5b2, 2, 'dust');
+        foot.y += inPool ? 0.48 : 0.08;
+        this.burst(foot, inPool ? 0x7dd3fc : 0xe2d5b2, inPool ? 4 : 2, 'dust');
       }
     }
     if (!paused) {
@@ -1142,14 +1248,26 @@ export class World {
     this.legs.phase.value = this.footTime;
     this.legs.strength.value += (Number(moving) - this.legs.strength.value) * (1 - Math.exp(-dt * 12));
     const floor = ground(p.x, p.z, l.area);
-    p.y = floor + this.air + (this.reduced ? 0 : this.legs.strength.value * 0.055 * Math.abs(Math.sin(this.footTime)));
-    const swinging = this.swingTime > 0;
+    const swimBob = inPool ? Math.sin(t * 4.5) * 0.07 : 0;
+    p.y =
+      floor +
+      this.air +
+      swimBob +
+      (this.reduced ? 0 : this.legs.strength.value * 0.055 * Math.abs(Math.sin(this.footTime)));
+    const swinging = this.swingTime > 0 && !this.cityArea && !this.homeArea;
     const working = (this.cavern && this.state.job === 'mine') || swinging;
+    const cityBricks = this.cityArea && Boolean(this.state?.city?.brick?.carrying);
     const haul =
-      !swinging && this.state.job === 'haul' && !this.cavern && Math.hypot(p.x - sites.haul.x, p.z - sites.haul.z) < 7;
+      cityBricks ||
+      (!swinging &&
+        !this.cityArea &&
+        !this.homeArea &&
+        this.state.job === 'haul' &&
+        !this.cavern &&
+        Math.hypot(p.x - sites.haul.x, p.z - sites.haul.z) < 7);
     this.workTool.visible = working;
     this.cargo.visible = haul;
-    if (this.gun) this.gun.visible = !working && !haul;
+    if (this.gun) this.gun.visible = !working && !haul && !this.cityArea && !this.homeArea;
     if (swinging) {
       this.workTool.rotation.x = Math.sin((this.swingTime / 0.34) * Math.PI) * 1.45;
     } else if (working) {
@@ -1228,14 +1346,25 @@ export class World {
     const smReady = (s.smelt?.ready || 0) > 0;
     const area = this.layout.area;
 
+    const del = s.city?.delivery;
     for (const [id, site] of Object.entries(this.layout.sites)) {
       let badge = '';
-      if (id === 'mine' && mReady) badge = '📦 可收矿';
-      else if (id === 'haul' && hReady) badge = '💰 领工钱';
-      else if (id === 'forge' && smReady) badge = '🔥 锭已出炉';
-      else if (id === 'shop' && s.hotOre >= 0) badge = '热销+45%';
+      if (area === 'field') {
+        if (id === 'mine' && mReady) badge = '📦 可收矿';
+        else if (id === 'haul' && hReady) badge = '💰 领工钱';
+        else if (id === 'forge' && smReady) badge = '🔥 锭已出炉';
+        else if (id === 'shop' && s.hotOre >= 0) badge = '热销+45%';
+        else if (id === 'rail') badge = s.rail?.built ? '🚄 乘车去城市' : 'Lv.35 + 1亿建高铁';
+      } else if (area === 'city') {
+        if (del && !del.picked && del.pickup === id) badge = '📦 外卖取餐!';
+        else if (del && del.picked && del.dropoff === id) badge = '🛵 外卖送达!';
+        else if (id === 'brickWall' && s.city?.brick?.carrying) badge = '🧱 来此砌墙!';
+        else if (id === 'brickPile' && !s.city?.brick?.carrying) badge = '🧱 抱砖打工';
+        else if (id === 'realty' && s.city?.house) badge = '🏠 进入我家';
+        else if (id === 'station') badge = '🚄 返回营地';
+      }
       const isTarget = this.guideTarget === id;
-      const y = ground(site.x, site.z, area) + (id === 'portal' ? 5.2 : 3.7);
+      const y = ground(site.x, site.z, area) + (area === 'home' ? 2.4 : id === 'portal' ? 5.2 : 3.9);
       showLabel(
         'site-' + id,
         site.x,
@@ -1244,7 +1373,7 @@ export class World {
         this.siteName(id),
         badge || (isTarget ? '目标' : ''),
         site.color,
-        isTarget || !!badge,
+        isTarget || !!badge || id === 'rail' || id === 'station',
       );
     }
 
@@ -1378,11 +1507,13 @@ export class World {
 
     if (!this.battle) {
       this.movePlayer(dt, t, paused);
-      const interval = Math.max(8, 18 - (this.state?.crews?.beacon || 0) * 1.1);
-      this.wildRespawn += dt;
-      if (this.wildRespawn >= interval) {
-        this.wildRespawn = 0;
-        this.populateWilds(false);
+      if (!this.cityArea && !this.homeArea) {
+        const interval = Math.max(8, 18 - (this.state?.crews?.beacon || 0) * 1.1);
+        this.wildRespawn += dt;
+        if (this.wildRespawn >= interval) {
+          this.wildRespawn = 0;
+          this.populateWilds(false);
+        }
       }
       if (this.meteor) {
         this.meteor.ttl -= dt;
@@ -1444,6 +1575,19 @@ export class World {
           break;
         case 'sails':
           o.rotation.z = t * 0.2;
+          break;
+        case 'ferris':
+          o.rotation.z = t * 0.24;
+          break;
+        case 'spinY':
+          o.rotation.y = t * 1.1;
+          break;
+        case 'pulseRing':
+          o.scale.setScalar(0.92 + Math.sin(t * 3.8) * 0.14);
+          break;
+        case 'beacon':
+          o.position.y = (o.userData.baseY || 1.2) + Math.sin(t * 2.4 + o.position.z * 3) * 0.08;
+          o.rotation.y = Math.sin(t * 1.5 + o.position.z) * 0.5;
           break;
         case 'marker':
           if (o.userData.ring) o.userData.ring.scale.setScalar(0.96 + Math.sin(t * 2.2 + o.position.z) * 0.06);
@@ -1507,7 +1651,17 @@ export class World {
     }
 
     for (const o of this.layout.actors.children)
-      o.position.y = o.userData.base + Math.sin(t * 1.8 + o.userData.phase) * 0.025;
+      o.position.y = (o.userData.base || 0) + Math.sin(t * 1.8 + (o.userData.phase || 0)) * 0.025;
+    if (this.layout.npcStrollers?.length) {
+      for (const p of this.layout.npcStrollers) {
+        const u = 0.5 - 0.5 * Math.cos(t * p.speed + p.phase);
+        const x = p.a[0] + (p.b[0] - p.a[0]) * u;
+        const z = p.a[1] + (p.b[1] - p.a[1]) * u;
+        const dir = Math.sin(t * p.speed + p.phase) >= 0 ? 1 : -1;
+        p.obj.position.set(x, Math.abs(Math.sin(t * 6.5 + p.phase)) * 0.07, z);
+        p.obj.rotation.y = Math.atan2((p.b[0] - p.a[0]) * dir, (p.b[1] - p.a[1]) * dir);
+      }
+    }
 
     if (now - this.lastHud > 100 && !this.battle) {
       this.pulse();

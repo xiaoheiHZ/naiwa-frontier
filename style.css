@@ -49,7 +49,23 @@ body.fever .screenTint{box-shadow:inset 0 0 85px #ffca4758}
 .floatPop.dmg{color:#ff9478;border-color:#f87171cc;font-size:16.5px}
 @keyframes floatRise{0%{opacity:0;transform:translate(-50%,-20%) scale(.8)}16%{opacity:1;transform:translate(-50%,-55%) scale(1.08)}100%{opacity:0;transform:translate(-50%,-155%) scale(.96)}}
 
-#playerHud,#guideCard,#topRight,#context,#workDeck,#keyHelp,.tools,#stick,#jump,#battleHud,#toast{position:absolute;z-index:3}
+#playerHud,#cityNeeds,#guideCard,#topRight,#context,#workDeck,#keyHelp,.tools,#stick,#mobileActions,#battleHud,#toast{position:absolute;z-index:3}
+
+/* Sims-style City Needs Bar */
+#cityNeeds{top:max(88px,calc(env(safe-area-inset-top) + 72px));left:max(18px,env(safe-area-inset-left));display:flex;gap:8px;flex-wrap:wrap;padding:6px 11px;border-radius:14px;background:linear-gradient(135deg,rgba(16,28,44,.92),rgba(24,38,56,.88));border:1.5px solid rgba(56,189,248,.62);box-shadow:0 6px 20px rgba(8,16,30,.52);backdrop-filter:blur(6px)}
+.needItem{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:750;color:#e0f2fe}
+.needBar{width:52px;height:7px;border-radius:4px;background:rgba(15,23,42,.82);border:1px solid rgba(148,163,184,.35);overflow:hidden}
+.needBar i{display:block;height:100%;transition:width .25s}
+body.in-city #guideCard{top:max(134px,calc(env(safe-area-inset-top) + 118px))}
+body.in-city #keyHelp{top:max(222px,calc(env(safe-area-inset-top) + 206px))}
+body.in-city #workDeck{display:none!important}
+body.in-city .campOnly{display:none!important}
+body:not(.in-city) .cityOnly{display:none!important}
+
+.guideMinBtn{width:22px;height:22px;border-radius:6px;background:rgba(255,255,255,.12);color:#d7efe3;font-size:12px;display:inline-grid;place-items:center;flex:none}
+#guideCard.collapsed .guideThumb,#guideCard.collapsed .guideBody strong,#guideCard.collapsed .guideBody small,#guideCard.collapsed .guideProg,#guideCard.collapsed .guideCta{display:none}
+#guideCard.collapsed{padding:5px 8px;width:auto}
+#guideCard.collapsed .guideMinBtn{transform:rotate(-90deg)}
 
 /* Top-left Player HUD */
 #playerHud{top:max(16px,env(safe-area-inset-top));left:max(18px,env(safe-area-inset-left));display:flex;align-items:center;gap:10px;padding:5px 16px 5px 5px;background:linear-gradient(120deg,rgba(22,38,32,.92),rgba(29,48,38,.78));border:1.5px solid rgba(255,216,118,.58);border-radius:36px;box-shadow:0 6px 22px rgba(14,26,20,.5);backdrop-filter:blur(6px)}
@@ -156,13 +172,14 @@ body.fever .feverLabel{color:#fff080}
 .t-bag{--btn-col:#38bdf8}
 .t-map{--btn-col:#a3e635}
 .t-set{--btn-col:#c084fc}
+.t-pc{--btn-col:#818cf8}
+.t-rail{--btn-col:#38bdf8}
 .badgeDot{position:absolute;top:-4px;right:-4px;width:12px;height:12px;border-radius:50%;background:#ff4d6d;border:2px solid #fff7e0;box-shadow:0 0 10px #ff4d6d;animation:pulseDot 1.3s infinite}
 @keyframes pulseDot{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
 
 #toast{bottom:150px;left:50%;transform:translate(-50%,6px);background:linear-gradient(90deg,transparent,rgba(20,38,31,.94) 14%,rgba(20,38,31,.94) 86%,transparent);padding:9px 34px;font-size:13.5px;font-weight:750;text-align:center;color:#fff4c9;opacity:0;transition:.18s;pointer-events:none;max-width:min(90vw,540px);width:max-content;z-index:6}
 #toast.show{opacity:1;transform:translate(-50%,0)}
-#stick,#jump{display:none}
-#jump{position:absolute;display:none;place-items:center;border:2px solid #ffd875;background:rgba(24,42,35,.88);color:#fff5d4}
+#stick,#mobileActions{display:none}
 
 #loading{position:absolute;inset:0;display:flex;gap:10px;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,#3c6b58,#1f382e);color:#fff4d2;font-size:15px;font-weight:700;z-index:8;letter-spacing:.05em}
 #loading svg{width:26px;height:26px;color:#5ef7df;animation:spinSlow 2.4s linear infinite}
@@ -291,36 +308,161 @@ dialog[data-page=map]{width:min(640px,calc(100vw - 24px))}
 .battleFoot .primary{background:linear-gradient(135deg,#fde047,#f59e0b);color:#2b1a04;border-color:#fff3ad}
 .battleFoot .secondary{color:#fff3d1;background:rgba(255,255,255,.12);border-color:rgba(255,224,148,.45)}
 .result{font-weight:800;font-size:20px;color:#ffe27a}
-body.battling .explore,body.battling #workDeck,body.battling #context,body.battling #worldLabels{display:none!important}
+body.battling .explore,body.battling #workDeck,body.battling #context,body.battling #worldLabels,body.battling #cityNeeds,body.battling #stick,body.battling #mobileActions{display:none!important}
 body.battling .tools{bottom:auto;top:16px}
 
+/* City Life Banners, Interactive Mini-Games & Authentic PC Building Simulator */
+.cityBanner{background:linear-gradient(135deg,#132c45,#1d3b5c,#1f4048);color:#eef8ff;border:2px solid #38bdf8;border-radius:12px;padding:13px 14px;margin-bottom:12px;box-shadow:0 6px 20px rgba(14,165,233,.22)}
+.cityBanner.hot{background:linear-gradient(135deg,#4c1d3d,#7c2d12,#581c87);border-color:#f59e0b;box-shadow:0 6px 22px rgba(245,158,11,.28)}
+.cityBanner strong{display:block;font-size:14.5px;color:#ffe680}
+.cityBanner small{display:block;font-size:12px;color:#d6eeff;margin-top:4px;line-height:1.55}
+.cityIcon{width:44px;height:44px;flex:none;border-radius:10px;display:grid;place-items:center;font-size:22px;background:linear-gradient(145deg,#fef3c7,#e0f2fe);border:1.5px solid #cbd5e1}
+
+/* Milk Tea Maker */
+.teaSlip{background:#fffbeb;border:2px dashed #f472b6;border-radius:12px;padding:11px 13px;margin-bottom:10px}
+.teaSlipHead strong{display:block;font-size:14px;color:#9d174d}
+.teaSlipHead small{font-size:11.5px;color:#78350f}
+.teaReqTags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.teaReqTags span{font-size:12px;background:#fce7f3;border:1px solid #f9a8d4;padding:3px 8px;border-radius:8px;color:#831843}
+.teaStep{margin-bottom:8px}
+.teaStep label{display:block;font-size:12px;font-weight:800;color:#4a3d28;margin-bottom:4px}
+.teaShakeBox{background:linear-gradient(135deg,#3b1d3d,#581c5c);color:#fff1f8;border-radius:11px;padding:12px;border:1.5px solid #f472b6}
+.shakeBar{position:relative;height:16px;background:rgba(15,10,24,.7);border-radius:8px;overflow:hidden;border:1px solid #f9a8d4}
+.shakeBar .sweetZone{position:absolute;left:70%;width:25%;top:0;bottom:0;background:rgba(250,204,21,.36);border-left:2px solid #fde047;border-right:2px solid #fde047}
+.shakeBar i{display:block;height:100%;background:linear-gradient(90deg,#f472b6,#fde047);transition:width .12s}
+
+/* Construction Brick Masonry Visual */
+.brickWallVisual{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.laidBrick{padding:12px 6px;border-radius:8px;text-align:center;font-weight:800;font-size:13px;background:#e5dcc5;border:2px dashed #b4a27d;color:#6e6145}
+.laidBrick.perf{background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;border-style:solid;border-color:#fde047}
+.laidBrick.good{background:linear-gradient(135deg,#10b981,#059669);color:#fff;border-style:solid;border-color:#6ee7b7}
+.laidBrick.miss{background:#94a3b8;color:#fff;border-style:solid;border-color:#64748b}
+
+/* Multi-Stage Coastal Fishing */
+.fishPond{background:linear-gradient(150deg,#0c4a6e,#0e7490,#155e75);color:#ecfeff;border:2px solid #38bdf8;border-radius:12px;padding:14px;margin-bottom:10px}
+.fishPond.bite{border-color:#fde047;box-shadow:0 0 24px rgba(250,204,21,.55)}
+.fishWater{padding:18px 10px;text-align:center;font-weight:750;background:rgba(2,132,199,.28);border-radius:10px;border:1px solid rgba(125,211,252,.4)}
+.bobberStage{text-align:center;padding:18px 0}
+.bobber{display:inline-block;font-size:32px;animation:bobFloat 1.2s ease-in-out infinite}
+.bobber.sinking{font-size:36px;animation:bobSink .35s ease-in-out infinite}
+@keyframes bobFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(6px)}}
+@keyframes bobSink{0%,100%{transform:translateY(4px) scale(1.1)}50%{transform:translateY(-6px) scale(1.25)}}
+.reelTrack{position:relative;height:42px;margin:12px 0;border-radius:10px;background:rgba(8,34,54,.85);border:2px solid #7dd3fc;overflow:hidden}
+.reelZone{position:absolute;top:2px;bottom:2px;border-radius:7px;background:rgba(52,211,153,.42);border:2px solid #6ee7b7}
+.reelFish{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:24px;filter:drop-shadow(0 0 6px #fde047)}
+.reelMeters{display:grid;gap:8px;margin-bottom:8px}
+.reelMeters small{font-size:11.5px;color:#bae6fd;font-weight:700}
+
+/* Authentic PC Building Simulator Workbench */
+.pcRigBox{background:linear-gradient(145deg,#0f172a,#1e293b);color:#e2e8f0;border:2px solid #475569;border-radius:12px;padding:12px;margin-bottom:12px;transition:border-color .25s,box-shadow .25s}
+.pcRigBox.closed{box-shadow:inset 0 0 0 3px rgba(148,163,184,.35)}
+.pcRigBox.booted{border-color:#38bdf8;box-shadow:0 0 26px rgba(56,189,248,.42),inset 0 0 24px rgba(168,85,247,.2)}
+.pcCaseHeader{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:12px;font-weight:750;color:#7dd3fc;padding-bottom:8px;border-bottom:1px solid rgba(148,163,184,.28);margin-bottom:10px}
+.pcChassisGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+.pcSlot{background:rgba(30,41,59,.88);border:1.5px dashed #475569;border-radius:8px;padding:7px 9px;display:grid;gap:3px}
+.pcSlot.filled{border-style:solid;border-color:#38bdf8;background:linear-gradient(135deg,rgba(14,116,144,.32),rgba(51,65,85,.72))}
+.pcSlot b{font-size:11.5px;color:#fde68a}
+.pcSlot small{font-size:11px;color:#cbd5e1;line-height:1.3}
+.pcCablesBar{margin-top:10px;padding-top:8px;border-top:1px solid rgba(148,163,184,.25)}
+
+/* Arcade Claw Machine & Balloon Pop */
+.clawStage{position:relative;height:146px;background:linear-gradient(180deg,#1e1b4b,#312e81 68%,#4c1d95);border:2.5px solid #e879f9;border-radius:12px;margin-bottom:10px;overflow:hidden}
+.clawRail{position:relative;height:56px;border-bottom:2px dashed rgba(240,171,252,.35)}
+.clawHead{position:absolute;top:8px;transform:translateX(-50%);font-size:28px;transition:left .14s ease-out}
+.clawShelf{position:relative;height:88px}
+.plushDoll{position:absolute;bottom:10px;transform:translateX(-50%);width:48px;padding:4px 2px;border-radius:10px;text-align:center;font-size:20px;color:#1e1b4b;font-weight:800;box-shadow:0 3px 10px rgba(0,0,0,.4)}
+.plushDoll small{display:block;font-size:9px;line-height:1.1}
+.balloonGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+.balloonBtn{min-height:56px;border-radius:12px;font-size:26px;border:2px solid rgba(255,255,255,.5);box-shadow:0 4px 12px rgba(0,0,0,.22)}
+.balloonEmpty{min-height:56px;border-radius:12px;display:grid;place-items:center;font-size:20px;background:rgba(0,0,0,.06)}
+
+/* Ergonomic Mobile Touch Controls & Narrow Screen Layout */
 @media(max-width:1180px){#keyHelp{display:none}}
-@media(pointer:coarse){
-  #stick,#jump{display:grid}
-  #keyHelp{display:none}
-  #stick{width:80px;height:80px;border-radius:50%;left:max(20px,env(safe-area-inset-left));bottom:max(82px,env(safe-area-inset-bottom));place-items:center;background:rgba(26,46,38,.45);border:2px solid rgba(255,224,148,.7);touch-action:none}
-  #stick i{width:36px;height:36px;border-radius:50%;background:rgba(255,232,165,.78)}
-  #jump{right:20px;bottom:92px;border-radius:50%;width:46px;height:46px;font-size:23px;touch-action:manipulation}
-  .tools kbd{display:none}
+@media(pointer:coarse),(max-width:820px){
+  body:not(.hide-touch) #stick,
+  body:not(.hide-touch) #mobileActions{display:grid}
+  #keyHelp,.tools kbd{display:none}
 }
+body.force-touch #stick,body.force-touch #mobileActions{display:grid!important}
+body.hide-touch #stick,body.hide-touch #mobileActions{display:none!important}
+
+#stick{
+  width:106px;height:106px;border-radius:50%;
+  left:max(14px,env(safe-area-inset-left));
+  bottom:max(78px,calc(env(safe-area-inset-bottom) + 68px));
+  place-items:center;
+  background:radial-gradient(circle,rgba(20,38,32,.32),rgba(14,28,24,.64));
+  border:2px solid rgba(255,224,148,.68);
+  box-shadow:0 4px 18px rgba(0,0,0,.38);
+  touch-action:none;
+}
+#stick.active{border-color:#5ef7df;box-shadow:0 0 18px rgba(45,212,191,.45)}
+#stick.sprinting{border-color:#fde047;box-shadow:0 0 22px rgba(250,204,21,.68)}
+#stick i{width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff9de,#eab349);box-shadow:0 3px 10px rgba(0,0,0,.45);pointer-events:none}
+
+#mobileActions{
+  right:max(14px,env(safe-area-inset-right));
+  bottom:max(78px,calc(env(safe-area-inset-bottom) + 68px));
+  grid-auto-flow:column;align-items:end;gap:10px;
+}
+#mobileAct{
+  width:64px;height:64px;border-radius:50%;
+  font:800 13px/1.1 "Microsoft YaHei",sans-serif;
+  color:#1f1604;background:linear-gradient(135deg,#ffe577,#f59e0b);
+  border:2.5px solid #fff7c7;box-shadow:0 5px 18px rgba(245,158,11,.5);
+  touch-action:manipulation;
+}
+#mobileAct:active{transform:scale(.93)}
+#jump{
+  width:48px;height:48px;border-radius:50%;
+  font:800 13px/1 "Microsoft YaHei",sans-serif;
+  border:2px solid #5ef7df;background:rgba(16,38,34,.88);color:#e6fffa;
+  box-shadow:0 4px 14px rgba(0,0,0,.45);
+  touch-action:manipulation;
+}
+#jump:active{transform:scale(.93)}
+
 @media(max-width:860px){
-  #playerHud{left:10px;top:10px;gap:6px;padding:4px 10px 4px 4px}
-  #profile{width:42px;height:42px}
-  .vitals{min-width:120px}
-  .xp{width:110px;margin:3px 0}
-  #guideCard{top:76px;left:10px;max-width:calc(100vw - 115px);padding:6px 8px;gap:7px}
-  .guideThumb{width:36px;height:36px}
+  #playerHud{left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));gap:6px;padding:4px 10px 4px 4px;max-width:calc(100vw - 100px)}
+  #profile{width:40px;height:40px}
+  .vitals{min-width:0}
+  .nameplate strong{font-size:13.5px}
+  .xp{width:105px;margin:3px 0}
+  .pillStat{font-size:11px;padding:1.5px 6px}
+  #cityNeeds{top:max(74px,calc(env(safe-area-inset-top) + 66px));left:max(8px,env(safe-area-inset-left));gap:5px;padding:5px 8px;max-width:calc(100vw - 98px)}
+  .needBar{width:34px}
+  #guideCard{top:max(74px,calc(env(safe-area-inset-top) + 66px));left:max(8px,env(safe-area-inset-left));max-width:calc(100vw - 100px);padding:6px 8px;gap:6px}
+  body.in-city #guideCard{top:max(122px,calc(env(safe-area-inset-top) + 114px))}
+  .guideThumb{width:34px;height:34px}
+  .guideBody strong{font-size:11.5px}
   .guideBody small{display:none}
-  #topRight{right:10px;top:10px}
-  .mapRing{width:76px;height:76px}
-  .tools{right:10px;bottom:76px;gap:5px}
-  .tools button{width:44px;height:46px;border-radius:10px}
+  .guideCta{padding:6px 8px;font-size:11px}
+  #topRight{right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));gap:4px}
+  .mapRing{width:70px;height:70px}
+  #miniButton strong{font-size:11px;padding:1px 7px}
+  #qualQuick{font-size:10px;padding:3px 7px}
+  .tools{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));justify-content:space-between;gap:5px}
+  .tools button{flex:1;width:auto;height:50px;border-radius:11px}
   .tools .tIcon{width:22px;height:22px}
-  .tools svg{width:15px;height:15px}
-  .tools .tText{font-size:9px}
-  #workDeck{left:10px;bottom:10px;max-width:calc(100vw - 20px)}
-  #workline{padding:5px 7px;gap:5px;font-size:10.5px;flex-wrap:wrap}
-  .meter,.feverMeter{width:38px}
+  .tools svg{width:16px;height:16px}
+  .tools .tText{font-size:10px}
+  #workDeck{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));bottom:max(192px,calc(env(safe-area-inset-bottom) + 184px));max-width:none}
+  #workline{padding:5px 8px;gap:5px;font-size:10.5px;flex-wrap:nowrap;overflow-x:auto;max-width:100%}
+  .workBtn{padding:4px 7px;font-size:11px}
+  .feverWrap{padding-left:6px}
+  .feverLabel{min-width:48px;font-size:10.5px}
+  .meter,.feverMeter{width:34px}
+  #context{bottom:max(246px,calc(env(safe-area-inset-bottom) + 238px));max-width:calc(100vw - 20px)}
+  body.in-city #context{bottom:max(194px,calc(env(safe-area-inset-bottom) + 186px))}
+  #interact{padding:7px 12px;font-size:12px;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
+  #interact kbd{display:none}
+  #toast{bottom:max(294px,calc(env(safe-area-inset-bottom) + 286px));padding:8px 18px;font-size:12.5px}
+  dialog{width:calc(100vw - 12px);max-height:90dvh;border-radius:14px}
+  .dialogTop{padding:12px 14px}
+  .dialogTop h2{font-size:17px}
+  #modalBody{padding:12px 13px 26px}
+  .primary,.secondary,.seg button{min-height:40px;padding:7px 12px;font-size:13px}
   .qualGrid{grid-template-columns:repeat(2,1fr)}
+  .pcChassisGrid{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

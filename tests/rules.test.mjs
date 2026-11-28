@@ -40,7 +40,42 @@ import {
   claimMilestone,
   globalMult,
   prestige,
+  ORE_PRICE_DIVISOR,
 } from '../src/rules.js';
+import {
+  RAIL_LEVEL,
+  RAIL_COST,
+  CITY_RATE,
+  cityCoins,
+  fundRail,
+  boardCityTrain,
+  returnFromCity,
+  startDelivery,
+  pickupDelivery,
+  completeDelivery,
+  pickupBrickStack,
+  layBrickRound,
+  generateTeaOrder,
+  gradeTeaOrder,
+  rollFish,
+  recordCatch,
+  sellAllFish,
+  bankDeposit,
+  bankWithdraw,
+  useHospital,
+  buyHouse,
+  buyFurniture,
+  homeAction,
+  buyPcPart,
+  installPcPart,
+  evaluatePc,
+  completePcOrder,
+  buyMarketFood,
+  finishSwim,
+  rideFerrisWheel,
+  claimClawPrize,
+  finishBalloonGame,
+} from '../src/cityRules.js';
 import { Duel, applyPeerState } from '../src/battle.js';
 
 test('idle mining keeps the remainder, caps catch-up and grants survey charges', () => {
@@ -61,11 +96,12 @@ test('idle mining keeps the remainder, caps catch-up and grants survey charges',
   assert.equal(restore(s).survey, 1);
 });
 
-test('trade, paid training and brick income use the current area', () => {
+test('trade (1/50 ore pricing), paid training and brick income use the current area', () => {
+  assert.equal(ORE_PRICE_DIVISOR, 50);
   const s = fresh();
-  s.bag = { 0: 3, 2: 1 };
-  assert.equal(sell(s, 0), 30);
-  assert.equal(sell(s), 68);
+  s.bag = { 0: 50, 2: 50 };
+  assert.equal(sell(s, 0), 10); // was 500 -> 1/50th = 10
+  assert.equal(sell(s), 68); // was 3400 -> 1/50th = 68
   assert.deepEqual(s.bag, {});
   const g = s.gold,
     p = price(s, 'haul');
@@ -221,4 +257,115 @@ test('endgame wonders, expeditions, codex, endless rift, 5th astral realm & cons
   assert.equal(restored.rift.best, 5);
   assert.equal(restored.constellations.pioneer, 1);
   assert.equal(restored.codex.curios.length, s.codex.curios.length);
+});
+
+test('North HSR (Lv.35 + 100M gold), 1M:1 city exchange, jobs, housing & authentic PC Building Simulator', () => {
+  const s = fresh();
+  s.gold = 180_000_000; // 1.8亿金币
+  s.bag[0] = 25;
+
+  // 1. High-Speed Rail requires Level >= 35 and 100,000,000 gold
+  assert.equal(fundRail(s, level(s), RAIL_COST), null, 'Blocked below Lv.35');
+  s.xp = 30 * 35 * 35; // Lv.36
+  assert.ok(level(s) >= RAIL_LEVEL);
+  const f1 = fundRail(s, level(s), 40_000_000);
+  assert.equal(f1.completed, false);
+  assert.equal(s.rail.built, false);
+  const f2 = fundRail(s, level(s), RAIL_COST);
+  assert.equal(f2.completed, true);
+  assert.equal(s.rail.built, true);
+  assert.equal(s.gold, 80_000_000);
+
+  // 2. Board bullet train -> 80,000,000 gold auto-converts to 80.00 city coins, frontier items preserved!
+  const trip = boardCityTrain(s);
+  assert.equal(trip.city, 80);
+  assert.equal(s.bag[0], 25);
+  assert.equal(s.cityMode, 'city');
+
+  // 3. Step-by-step jobs: Delivery, Brickwork, Milk Tea, Fishing
+  const del = startDelivery(s, 0);
+  assert.ok(del && !del.picked);
+  assert.equal(completeDelivery(s), null, 'Cannot deliver before pickup');
+  assert.equal(pickupDelivery(s), true);
+  const delRes = completeDelivery(s);
+  assert.ok(delRes.total > 2);
+
+  assert.equal(pickupBrickStack(s).ok, true);
+  const bRes = layBrickRound(s, 0.92);
+  assert.ok(bRes.perfect && bRes.pay > 3);
+
+  const tOrd = generateTeaOrder(() => 0.1);
+  const tRes = gradeTeaOrder(s, tOrd, { ...tOrd }, 0.9);
+  assert.equal(tRes.stars, 5);
+  assert.ok(tRes.total > 5);
+
+  const caught = rollFish(0.9, () => 0.5);
+  recordCatch(s, caught, false);
+  assert.ok(sellAllFish(s) > 0);
+
+  // 4. Bank, Hospital, House & 3D Furniture, Entertainment
+  assert.equal(bankDeposit(s, 20), true);
+  assert.equal(s.city.bank.deposit, 20);
+  work(s, 65); // triggers 1 minute of bank interest
+  assert.ok(s.city.bank.deposit > 20);
+  assert.equal(bankWithdraw(s, 10), true);
+
+  assert.ok(useHospital(s, 'checkup'));
+  assert.ok(buyHouse(s, 'studio'));
+  assert.ok(buyFurniture(s, 'bed1'));
+  assert.ok(buyFurniture(s, 'desk'));
+  assert.ok(homeAction(s, 'sleep').text.length > 0);
+  assert.ok(buyMarketFood(s, 'skewer'));
+  assert.ok(finishSwim(s, 10, 3).prize > 1);
+  assert.equal(rideFerrisWheel(s), true);
+  assert.ok(claimClawPrize(s, 'plush_crown').isNew);
+  assert.ok(finishBalloonGame(s, 8).hits === 8);
+
+  // 5. Authentic PC Building Simulator: socket check, paste check, cable check, POST & commission!
+  s.gold = 200 * CITY_RATE; // ensure plenty of city coins for PC parts
+  const parts = ['case_fish', 'mb_b650', 'cpu_i5', 'cpu_r5', 'cool_tower', 'ram_32', 'ssd_2t', 'gpu_4070ti', 'psu_850'];
+  for (const pid of parts) assert.ok(buyPcPart(s, pid));
+  installPcPart(s, 'case_fish');
+  installPcPart(s, 'psu_850');
+  installPcPart(s, 'mb_b650');
+  installPcPart(s, 'cpu_i5'); // LGA1700 on AM5 -> mismatch!
+  installPcPart(s, 'cool_tower');
+  installPcPart(s, 'ram_32');
+  installPcPart(s, 'ssd_2t');
+  installPcPart(s, 'gpu_4070ti');
+  const badEval = evaluatePc(s.city.myPc);
+  assert.equal(badEval.ok, false);
+  assert.ok(badEval.issues.some((m) => m.includes('接口不兼容')));
+  assert.ok(badEval.issues.some((m) => m.includes('硅脂')));
+  assert.ok(badEval.issues.some((m) => m.includes('未插线')));
+
+  // Fix CPU socket, apply thermal paste, wire all 4 cables, close side panel -> POST PASS!
+  s.city.myPc.cooler = null;
+  s.city.myPc.cpu = 'cpu_r5';
+  s.city.myPc.thermalPaste = true;
+  s.city.myPc.cooler = 'cool_tower';
+  s.city.myPc.cables = { atx24: true, cpu8: true, gpuPcie: true, frontPanel: true };
+  s.city.myPc.sideOpen = false;
+  const goodEval = evaluatePc(s.city.myPc);
+  assert.equal(goodEval.ok, true);
+  assert.ok(goodEval.score > 9000);
+  s.city.myPc.booted = true;
+  s.city.myPc.score = goodEval.score;
+  assert.ok(homeAction(s, 'pcRender').pay > 2);
+
+  // Customer PC order payout
+  s.city.pcOrders[0] = { id: 'o', title: 'test', minScore: 4500, socket: 'AM5', reward: 20, desc: '' };
+  const cOrd = completePcOrder(s, 0);
+  assert.ok(cOrd && cOrd.total > 20);
+
+  // 6. Return to camp -> city coins auto-convert back to gold at 1:1,000,000 + restore() roundtrip
+  const beforeBack = cityCoins(s);
+  const back = returnFromCity(s);
+  assert.equal(s.cityMode, 'camp');
+  assert.equal(back.city, beforeBack);
+  assert.equal(Math.floor(back.gold / 10_000) / 100, beforeBack);
+  const loaded = restore(JSON.parse(JSON.stringify(s)));
+  assert.equal(loaded.rail.built, true);
+  assert.equal(loaded.city.house, 'studio');
+  assert.ok(loaded.city.furniture.includes('desk'));
 });

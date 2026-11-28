@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#365947">
-<title>蛙境矿业 · 第三人称半自动增量冒险</title>
+<title>蛙境矿业 · 3D 矿业与蛙境大都会生活</title>
 <link rel="icon" href="./assets/mark.svg">
 <link rel="stylesheet" href="./style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
@@ -26,7 +26,7 @@
      </div>
      <div class="xp" title="冒险经验"><i id="xpFill"></i></div>
      <div class="purse">
-       <span class="pillStat gold" title="金币"><i data-i="coin"></i><b id="gold">60</b></span>
+       <span class="pillStat gold" title="金币 / 城市币(100万:1)"><i data-i="coin"></i><b id="gold">60</b></span>
        <span class="pillStat shard" title="战利晶片"><i data-i="gem"></i><b id="shards">0</b></span>
        <span class="pillStat star" id="starPill" title="星辉点数（点亮星轨天赋树）" hidden>✦<b id="starlight">0</b></span>
        <span class="pillStat rate" id="rateTag" title="实时产出速率" hidden></span>
@@ -34,12 +34,21 @@
    </div>
  </header>
 
+ <!-- Sims-style City Life Needs Bar (shown only in City / Home!) -->
+ <section id="cityNeeds" class="explore" hidden aria-label="城市生活状态">
+   <div class="needItem" title="体力"><span>⚡</span><div class="needBar"><i id="needEnergy" style="width:100%;background:linear-gradient(90deg,#f59e0b,#fde047)"></i></div><b id="needEnergyTxt">100</b></div>
+   <div class="needItem" title="饱腹"><span>🍜</span><div class="needBar"><i id="needHunger" style="width:100%;background:linear-gradient(90deg,#ea580c,#fb923c)"></i></div><b id="needHungerTxt">100</b></div>
+   <div class="needItem" title="心情"><span>😊</span><div class="needBar"><i id="needMood" style="width:100%;background:linear-gradient(90deg,#ec4899,#f472b6)"></i></div><b id="needMoodTxt">100</b></div>
+   <div class="needItem" title="健康"><span>❤️</span><div class="needBar"><i id="needHealth" style="width:100%;background:linear-gradient(90deg,#10b981,#4ade80)"></i></div><b id="needHealthTxt">100</b></div>
+ </section>
+
  <section id="guideCard" class="explore" aria-label="当前引导目标">
    <div class="guideThumb" id="guideThumb"></div>
    <div class="guideBody">
      <div class="guideTop">
        <span class="guideBadge" id="guideStep">引导 1/6</span>
        <div class="guideProg"><i id="guideFill"></i></div>
+       <button class="guideMinBtn" data-action="toggle-guide-mini" title="折叠/展开提示">▾</button>
      </div>
      <strong id="guideTitle">加载目标中…</strong>
      <small id="guideSub"></small>
@@ -82,37 +91,47 @@
  <div id="keyHelp" class="explore">
    <span><kbd>WASD</kbd> 移动</span>
    <span>拖动视角</span>
-   <span><kbd>左键</kbd>/<kbd>E</kbd> 挥镐采集</span>
+   <span><kbd>左键</kbd>/<kbd>E</kbd> 挥镐/交互</span>
    <span><kbd>F</kbd> 鼓劲</span>
  </div>
 
  <nav class="tools" aria-label="随身菜单">
-   <button data-action="panel-camp" class="explore t-camp" id="btnCamp" title="营地扩建、奇观与远征（C）">
+   <button data-action="panel-camp" class="explore t-camp" id="btnCamp" title="营地扩建 / 城市速览（C）">
      <span class="tIcon"><i data-i="camp"></i></span><span class="tText">营地</span><kbd>C</kbd><em class="badgeDot" hidden></em>
    </button>
-   <button data-action="panel-smelt" class="explore t-smelt" id="btnSmelt" title="烈焰精炼熔炉与枪甲（R）">
+   <button data-action="panel-smelt" class="explore t-smelt campOnly" id="btnSmelt" title="烈焰精炼熔炉与枪甲（R）">
      <span class="tIcon"><i data-i="forge"></i></span><span class="tText">熔炉</span><kbd>R</kbd><em class="badgeDot" hidden></em>
    </button>
-   <button data-action="panel-orders" class="explore t-orders" id="btnOrders" title="悬赏订单、里程碑与 3D 图鉴（Q）">
+   <button data-action="panel-orders" class="explore t-orders campOnly" id="btnOrders" title="悬赏订单、里程碑与 3D 图鉴（Q）">
      <span class="tIcon"><i data-i="list"></i></span><span class="tText">订单</span><kbd>Q</kbd><em class="badgeDot" hidden></em>
+   </button>
+   <button data-action="panel-pcshop" class="explore t-pc cityOnly" title="装机模拟器工作台">
+     <span class="tIcon"><i data-i="settings"></i></span><span class="tText">装机</span>
+   </button>
+   <button data-action="panel-station" class="explore t-rail cityOnly" title="乘坐高铁返回矿业营地">
+     <span class="tIcon"><i data-i="flag"></i></span><span class="tText">返营</span>
    </button>
    <button data-action="panel-bag" class="t-bag" id="btnBag" title="背包、圣物与星轨天赋（B）">
      <span class="tIcon"><i data-i="bag"></i></span><span class="tText">背包</span><kbd>B</kbd><em class="badgeDot" hidden></em>
    </button>
-   <button data-action="panel-map" class="explore t-map" title="勘探图、五大矿区与无尽裂隙（M）">
+   <button data-action="panel-map" class="explore t-map" title="勘探图、北站高铁与城市导航（M）">
      <span class="tIcon"><i data-i="map"></i></span><span class="tText">地图</span><kbd>M</kbd>
    </button>
-   <button id="settings" class="t-set" title="画质与游戏菜单（Esc）">
+   <button id="settings" class="t-set" title="画质、手机摇杆与菜单（Esc）">
      <span class="tIcon"><i data-i="settings"></i></span><span class="tText">设置</span><kbd>Esc</kbd>
    </button>
  </nav>
 
+ <!-- Ergonomic Mobile Touch Controls (Left Joystick + Right Action Cluster) -->
  <div id="stick" class="explore" aria-label="移动摇杆"><i></i></div>
- <button id="jump" class="explore" aria-label="跳跃">↥</button>
+ <div id="mobileActions" class="explore" aria-label="触屏动作键">
+   <button id="jump" aria-label="跳跃">跳</button>
+   <button id="mobileAct" aria-label="交互或挥镐">挥镐</button>
+ </div>
 
  <section id="battleHud" hidden aria-label="对战"></section>
  <div id="toast" role="status" aria-live="polite"></div>
- <div id="loading"><i data-i="compass"></i><span>正在搭建 3D 山谷与全模型图鉴…</span></div>
+ <div id="loading"><i data-i="compass"></i><span>正在搭建 3D 山谷与蛙境大都会…</span></div>
 </main>
 
 <dialog id="modal">

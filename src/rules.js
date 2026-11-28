@@ -1,3 +1,7 @@
+import { freshCity, restoreCity, tickCity } from './cityRules.js';
+
+export const ORE_PRICE_DIVISOR = 50; // Ore selling price reduced to 1/50th of original base value!
+
 export const zones = [
   {
     name: '露湾营地',
@@ -394,12 +398,18 @@ export const wage = (s) => {
 export const bagTotal = (s) => Object.values(s.bag).reduce((a, b) => a + b, 0);
 export const ingotTotal = (s) => Object.values(s.ingots || {}).reduce((a, b) => a + b, 0);
 
-export const saleValue = (id, n, s = null) => {
-  const base = getZone(Math.floor(id / 3)).value[id % 3] * n;
+export const saleUnit = (id, s = null) => {
+  const base = getZone(Math.floor(id / 3)).value[id % 3] / ORE_PRICE_DIVISOR;
   if (!s) return base;
   const smelter = 1 + 0.2 * (s.crews?.smelter || 0);
   const hot = s.hotOre === id ? 1.45 : 1;
-  return Math.round(base * smelter * hot * globalMult(s));
+  return base * smelter * hot * globalMult(s);
+};
+
+export const saleValue = (id, n, s = null) => {
+  if (n <= 0) return 0;
+  const raw = saleUnit(id, s) * n;
+  return Math.max(1, Math.round(raw));
 };
 
 export const ingotValue = (zoneIdx, n, s = null) => {
@@ -607,19 +617,24 @@ export function fresh(now = Date.now()) {
     stamp: now,
     counts: { mine: 0, haul: 0, pvp: 0, forage: 0, fever: 0, smelt: 0, harvest: 0, meteor: 0, expedition: 0 },
     stats: { totalGold: 60, totalOres: 0 },
+    rail: { funded: 0, built: false },
+    cityMode: 'camp', // 'camp' | 'city' | 'home'
+    city: freshCity(),
+    mobileStick: 'auto', // 'auto' | 'on' | 'off'
     sound: true,
   };
 }
 
-const num = (x, max = 1e10) => (Number.isFinite(x) ? Math.max(0, Math.min(max, Math.floor(x))) : 0);
+const num = (x, max = 1e13) => (Number.isFinite(x) ? Math.max(0, Math.min(max, Math.floor(x))) : 0);
 const flt = (x, max = 1e6) => (Number.isFinite(x) ? Math.max(0, Math.min(max, Number(x))) : 0);
 
 function restorePlace(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (!Number.isFinite(raw.x) || !Number.isFinite(raw.z)) return null;
+  const area = ['cave', 'city', 'home'].includes(raw.area) ? raw.area : 'field';
   return {
     zone: num(raw.zone, 4),
-    area: raw.area === 'cave' ? 'cave' : 'field',
+    area,
     x: Math.max(-85, Math.min(85, Number(raw.x))),
     z: Math.max(-72, Math.min(72, Number(raw.z))),
     yaw: Number.isFinite(raw.yaw) ? Number(raw.yaw) : 0.035,
@@ -731,6 +746,13 @@ export function restore(raw) {
     totalGold: Math.max(s.gold, num(raw.stats?.totalGold)),
     totalOres: num(raw.stats?.totalOres),
   };
+  s.rail = {
+    funded: num(raw.rail?.funded, 100_000_000),
+    built: raw.rail?.built === true || num(raw.rail?.funded, 100_000_000) >= 100_000_000,
+  };
+  s.cityMode = ['city', 'home'].includes(raw.cityMode) && s.rail.built ? raw.cityMode : 'camp';
+  s.city = restoreCity(raw.city);
+  s.mobileStick = ['auto', 'on', 'off'].includes(raw.mobileStick) ? raw.mobileStick : 'auto';
   return s;
 }
 
@@ -890,6 +912,10 @@ export function work(s, seconds, rng = Math.random) {
       out.coins += earned;
     }
   }
+
+  const cityTick = tickCity(s, dt);
+  out.cityInterest = cityTick.interest;
+  out.deliveryExpired = cityTick.deliveryExpired;
 
   return out;
 }
@@ -1442,6 +1468,9 @@ export function prestige(s) {
     counts: { ...s.counts },
     stats: { ...s.stats },
     ordersDone: s.ordersDone || 0,
+    rail: { ...(s.rail || { funded: 0, built: false }) },
+    city: s.city ? restoreCity(JSON.parse(JSON.stringify(s.city))) : freshCity(),
+    mobileStick: s.mobileStick || 'auto',
     sound: s.sound,
     quality: s.quality,
   };

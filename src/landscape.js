@@ -659,6 +659,8 @@ function woodland(layout, g, zone, rng) {
     [-29.5, -13.5, 7.2],
     [-15.5, -33.5, 8.2],
     [9.0, -24.5, 8.5],
+    [-14, -53, 15.0],
+    [-14, -62, 12.0],
     [1, 23, 13],
     [-4, 6, 11],
     [10, 4, 6],
@@ -911,6 +913,7 @@ export function field(zone, quality = 'high') {
     haul: 0xf0ba73,
     portal: 0xc996ff,
     travel: 0x8ad9ff,
+    rail: 0x38bdf8,
   };
   for (const [id, col] of Object.entries(markerColors)) {
     const s = sites[id];

@@ -1,7 +1,9 @@
 // Coordinates in metres. The trail map, terrain mesh, movement and pathfinding all use this survey.
 export const FIELD = { minX: -78, maxX: 78, minZ: -65, maxZ: 65 };
 export const CAVE = { minX: -31, maxX: 32, minZ: -35, maxZ: 29 };
+export const CITY = { minX: -62, maxX: 60, minZ: -48, maxZ: 52 };
 export const spawn = { x: 1.1, z: 23.5 };
+export const citySpawn = { x: 0, z: 36 };
 export const bridges = [1, -38, 48];
 export const river = (x) => 8 + 2.6 * Math.sin(x * 0.068) + 1.9 * Math.sin(x * 0.128 - 0.5);
 export const riverWidth = (x) => 3.7 + 0.56 * Math.cos(x * 0.094);
@@ -37,7 +39,13 @@ export function deck(x, z) {
   return edge + 0.84 * Math.cos((dz / span) * (Math.PI / 2));
 }
 export function ground(x, z, area = 'field') {
-  return area === 'cave' ? 0 : area === 'arena' ? 0.22 : (deck(x, z) ?? height(x, z));
+  if (area === 'cave' || area === 'home') return 0;
+  if (area === 'city') {
+    // Gentle dip inside the outdoor swimming pool water basin so the frog can actually wade & swim!
+    if (x > 25.5 && x < 39.5 && z > -42.5 && z < -32.5) return -0.58;
+    return 0;
+  }
+  return area === 'arena' ? 0.22 : (deck(x, z) ?? height(x, z));
 }
 export const sites = {
   sign: { name: '溪桥公告牌', action: '查看悬赏与攻略', icon: 'map', color: '#f5cb69', x: 3.8, z: 20.7, r: 3.8 },
@@ -48,6 +56,28 @@ export const sites = {
   haul: { name: '东岸水车砖场', action: '搬砖与领工钱', icon: 'brick', color: '#f5b864', x: 39, z: 20, r: 4.8 },
   portal: { name: '古环竞技场', action: '挑战守门人 / PvP', icon: 'portal', color: '#cfa0ff', x: 28, z: -37, r: 4.8 },
   travel: { name: '山口驿站', action: '解锁远行新矿区', icon: 'flag', color: '#7ad8ff', x: 52, z: -25, r: 4.2 },
+  rail: { name: '北站 · 城市高铁', action: '建设/乘高铁去城市', icon: 'flag', color: '#38bdf8', x: -14, z: -53, r: 6.0 },
+};
+export const citySites = {
+  station: { name: '大都会高铁总站', action: '乘高铁返回矿业营地', icon: 'flag', color: '#38bdf8', x: 0, z: 44, r: 5.5 },
+  delivery: { name: '极速外卖驿站', action: '接单送外卖（实景跑腿）', icon: 'bolt', color: '#fbbf24', x: -24, z: 26, r: 4.6 },
+  tea: { name: '啵啵奶茶店', action: '奶茶兼职 / 买奶茶 / 取餐', icon: 'shop', color: '#f472b6', x: -14, z: 10, r: 4.5 },
+  market: { name: '烟火露天集市', action: '美食小吃 / 卖鲜鱼 / 取餐', icon: 'bag', color: '#fb923c', x: 14, z: 10, r: 4.8 },
+  brickPile: { name: '工地红砖垛', action: '抱起一摞红砖去砌墙', icon: 'brick', color: '#ea580c', x: 24, z: 24, r: 4.4 },
+  brickWall: { name: '工地砌墙区', action: '卸砖并校准砌墙领薪', icon: 'forge', color: '#f59e0b', x: 39, z: 24, r: 4.6 },
+  fishing: { name: '星湾钓鱼码头', action: '抛竿垂钓（控线遛鱼）', icon: 'gem', color: '#2dd4bf', x: 48, z: 2, r: 5.2 },
+  bank: { name: '蛙行金融中心', action: '存款生息 / 汇率 / 贷款', icon: 'coin', color: '#facc15', x: -28, z: -6, r: 4.8 },
+  hospital: { name: '青蛙中心医院', action: '体检理疗 / 购买急救包', icon: 'shield', color: '#f87171', x: -28, z: -28, r: 4.8 },
+  realty: { name: '星湾花园 · 我的家', action: '购房 / 进家 / 家具装潢', icon: 'camp', color: '#4ade80', x: 0, z: -28, r: 5.2 },
+  pcshop: { name: '极客数码装机城', action: '买配件 / 装机模拟器 / 接装机单', icon: 'settings', color: '#818cf8', x: 26, z: -8, r: 4.8 },
+  pool: { name: '蓝湾水上游泳馆', action: '下水畅游 / 节奏游泳赛', icon: 'compass', color: '#06b6d4', x: 32, z: -29, r: 5.6 },
+  amusement: { name: '星光游乐场', action: '摩天轮 / 抓娃娃机 / 打气球', icon: 'portal', color: '#e879f9', x: -46, z: -14, r: 5.4 },
+};
+export const homeSites = {
+  homeExit: { name: '入户大门', action: '走出家门回到城市大街', icon: 'flag', color: '#38bdf8', x: 0, z: 3.8, r: 2.6 },
+  homeBed: { name: '温暖卧室区', action: '睡觉休息（回满体力）', icon: 'camp', color: '#4ade80', x: -3.4, z: -1.8, r: 2.7 },
+  homeDesk: { name: '电脑桌 & 装机台', action: '玩电脑 / 接渲染单 / 装机模拟器', icon: 'settings', color: '#818cf8', x: 3.2, z: -2.0, r: 2.8 },
+  homeShop: { name: '家居装潢控制台', action: '购买家具 / 升级房产 / 看收藏', icon: 'shop', color: '#fbbf24', x: -0.2, z: 0.4, r: 2.8 },
 };
 export const caveSites = {
   exit: { name: '井口升降机', action: '返回地面营地', icon: 'camp', color: '#ffe18f', x: 0, z: 18, r: 4.2 },
