@@ -1,9 +1,9 @@
 // Coordinates in metres. The trail map, terrain mesh, movement and pathfinding all use this survey.
 export const FIELD = { minX: -78, maxX: 78, minZ: -65, maxZ: 65 };
 export const CAVE = { minX: -31, maxX: 32, minZ: -35, maxZ: 29 };
-export const CITY = { minX: -62, maxX: 60, minZ: -48, maxZ: 52 };
+export const CITY = { minX: -116, maxX: 116, minZ: -102, maxZ: 102 };
 export const spawn = { x: 1.1, z: 23.5 };
-export const citySpawn = { x: 0, z: 36 };
+export const citySpawn = { x: 0, z: 76 };
 export const bridges = [1, -38, 48];
 export const river = (x) => 8 + 2.6 * Math.sin(x * 0.068) + 1.9 * Math.sin(x * 0.128 - 0.5);
 export const riverWidth = (x) => 3.7 + 0.56 * Math.cos(x * 0.094);
@@ -39,10 +39,10 @@ export function deck(x, z) {
   return edge + 0.84 * Math.cos((dz / span) * (Math.PI / 2));
 }
 export function ground(x, z, area = 'field') {
-  if (area === 'cave' || area === 'home') return 0;
+  if (area === 'cave' || area === 'home' || area === 'interior') return 0;
   if (area === 'city') {
-    // Gentle dip inside the outdoor swimming pool water basin so the frog can actually wade & swim!
-    if (x > 25.5 && x < 39.5 && z > -42.5 && z < -32.5) return -0.58;
+    // Huge Olympic Swimming Pool water basin (x: 62..94, z: -76..-58) so frog can actually swim laps!
+    if (x > 62.5 && x < 93.5 && z > -75.5 && z < -58.5) return -0.62;
     return 0;
   }
   return area === 'arena' ? 0.22 : (deck(x, z) ?? height(x, z));
@@ -59,25 +59,61 @@ export const sites = {
   rail: { name: '北站 · 城市高铁', action: '建设/乘高铁去城市', icon: 'flag', color: '#38bdf8', x: -14, z: -53, r: 6.0 },
 };
 export const citySites = {
-  station: { name: '大都会高铁总站', action: '乘高铁返回矿业营地', icon: 'flag', color: '#38bdf8', x: 0, z: 44, r: 5.5 },
-  delivery: { name: '极速外卖驿站', action: '接单送外卖（实景跑腿）', icon: 'bolt', color: '#fbbf24', x: -24, z: 26, r: 4.6 },
-  tea: { name: '啵啵奶茶店', action: '奶茶兼职 / 买奶茶 / 取餐', icon: 'shop', color: '#f472b6', x: -14, z: 10, r: 4.5 },
-  market: { name: '烟火露天集市', action: '美食小吃 / 卖鲜鱼 / 取餐', icon: 'bag', color: '#fb923c', x: 14, z: 10, r: 4.8 },
-  brickPile: { name: '工地红砖垛', action: '抱起一摞红砖去砌墙', icon: 'brick', color: '#ea580c', x: 24, z: 24, r: 4.4 },
-  brickWall: { name: '工地砌墙区', action: '卸砖并校准砌墙领薪', icon: 'forge', color: '#f59e0b', x: 39, z: 24, r: 4.6 },
-  fishing: { name: '星湾钓鱼码头', action: '抛竿垂钓（控线遛鱼）', icon: 'gem', color: '#2dd4bf', x: 48, z: 2, r: 5.2 },
-  bank: { name: '蛙行金融中心', action: '存款生息 / 汇率 / 贷款', icon: 'coin', color: '#facc15', x: -28, z: -6, r: 4.8 },
-  hospital: { name: '青蛙中心医院', action: '体检理疗 / 购买急救包', icon: 'shield', color: '#f87171', x: -28, z: -28, r: 4.8 },
-  realty: { name: '星湾花园 · 我的家', action: '购房 / 进家 / 家具装潢', icon: 'camp', color: '#4ade80', x: 0, z: -28, r: 5.2 },
-  pcshop: { name: '极客数码装机城', action: '买配件 / 装机模拟器 / 接装机单', icon: 'settings', color: '#818cf8', x: 26, z: -8, r: 4.8 },
-  pool: { name: '蓝湾水上游泳馆', action: '下水畅游 / 节奏游泳赛', icon: 'compass', color: '#06b6d4', x: 32, z: -29, r: 5.6 },
-  amusement: { name: '星光游乐场', action: '摩天轮 / 抓娃娃机 / 打气球', icon: 'portal', color: '#e879f9', x: -46, z: -14, r: 5.4 },
+  station: { name: '大都会高铁总站', action: '乘高铁返回矿业营地', icon: 'flag', color: '#38bdf8', x: 0, z: 88, r: 6.0 },
+  delivery: { name: '极速外卖驿站', action: '接单骑电驴送外卖', icon: 'bolt', color: '#fbbf24', x: -42, z: 60, r: 5.0 },
+  tea: { name: '啵啵奶茶店', action: '走进3D店内做奶茶 / 取餐', icon: 'shop', color: '#f472b6', x: -34, z: 24, r: 5.0 },
+  market: { name: '烟火露天集市', action: '逛吃美食 / 卖鲜鱼 / 取餐', icon: 'bag', color: '#fb923c', x: 30, z: 24, r: 5.4 },
+  brickPile: { name: '工地红砖垛', action: '抱起一摞3D红砖去砌墙', icon: 'brick', color: '#ea580c', x: 40, z: 58, r: 4.8 },
+  brickWall: { name: '工地砌墙区', action: '卸砖并实时砌高3D砖墙', icon: 'forge', color: '#f59e0b', x: 64, z: 58, r: 5.0 },
+  fishing: { name: '星湾海滨钓台', action: '站在码头实景甩竿钓鱼', icon: 'gem', color: '#2dd4bf', x: 96, z: 8, r: 5.8 },
+  bank: { name: '蛙行金融中心', action: '走进3D银行大厅办理业务', icon: 'coin', color: '#facc15', x: -56, z: -8, r: 5.4 },
+  hospital: { name: '青蛙中心医院', action: '走进3D门诊体检与理疗', icon: 'shield', color: '#f87171', x: -56, z: -52, r: 5.4 },
+  realty: { name: '星湾花园 · 我的家', action: '购房 / 走进3D自宅', icon: 'camp', color: '#4ade80', x: 0, z: -66, r: 5.8 },
+  pcshop: { name: '极客数码装机城', action: '走进3D装机实验室DIY电脑', icon: 'settings', color: '#818cf8', x: 44, z: -22, r: 5.4 },
+  pool: { name: '蓝湾奥林匹克泳池', action: '下水实景畅游3D泳道赛道', icon: 'compass', color: '#06b6d4', x: 76, z: -52, r: 6.2 },
+  amusement: { name: '星光摩天轮登舱口', action: '真实坐进3D摩天轮升空观景', icon: 'portal', color: '#e879f9', x: -84, z: -28, r: 5.8 },
+  arcade: { name: '星光室内电玩城', action: '走进3D电玩厅抓娃娃/打气球', icon: 'crosshair', color: '#c084fc', x: -82, z: 4, r: 5.2 },
 };
 export const homeSites = {
   homeExit: { name: '入户大门', action: '走出家门回到城市大街', icon: 'flag', color: '#38bdf8', x: 0, z: 3.8, r: 2.6 },
-  homeBed: { name: '温暖卧室区', action: '睡觉休息（回满体力）', icon: 'camp', color: '#4ade80', x: -3.4, z: -1.8, r: 2.7 },
-  homeDesk: { name: '电脑桌 & 装机台', action: '玩电脑 / 接渲染单 / 装机模拟器', icon: 'settings', color: '#818cf8', x: 3.2, z: -2.0, r: 2.8 },
-  homeShop: { name: '家居装潢控制台', action: '购买家具 / 升级房产 / 看收藏', icon: 'shop', color: '#fbbf24', x: -0.2, z: 0.4, r: 2.8 },
+  homeBed: { name: '温暖卧室区', action: '上床实景躺睡恢复体力', icon: 'camp', color: '#4ade80', x: -3.4, z: -1.8, r: 2.7 },
+  homeDesk: { name: '电脑桌 & 3D装机台', action: '使用主机 / 3D装机模拟器', icon: 'settings', color: '#818cf8', x: 3.2, z: -2.0, r: 2.8 },
+  homeShop: { name: '家居装潢控制台', action: '购买3D家具 / 升级房产', icon: 'shop', color: '#fbbf24', x: -0.2, z: 0.4, r: 2.8 },
+};
+export const interiorSites = {
+  home: homeSites,
+  tea: {
+    intExit: { name: '奶茶店大门', action: '走出门店回到大街', icon: 'flag', color: '#38bdf8', x: 0, z: 5.0, r: 2.6 },
+    teaPrep: { name: '1号 · 备料加料台', action: '接单并往杯中加入小料', icon: 'bag', color: '#f472b6', x: -4.2, z: -1.6, r: 2.5 },
+    teaBrew: { name: '2号 · 萃茶加奶机', action: '倒入茶底、奶底与调甜冰', icon: 'drop', color: '#fb923c', x: -1.2, z: -1.6, r: 2.5 },
+    teaShake: { name: '3号 · 雪克摇茶机', action: '手摇摇匀至黄金绵密区', icon: 'bolt', color: '#facc15', x: 1.8, z: -1.6, r: 2.5 },
+    teaServe: { name: '4号 · 出杯收银台', action: '递给顾客奶蛙结算 / 取外卖', icon: 'shop', color: '#4ade80', x: 4.2, z: 0.4, r: 2.7 },
+    teaTable: { name: '靠窗堂食卡座', action: '买杯奶茶坐下慢慢喝', icon: 'camp', color: '#c084fc', x: -3.8, z: 2.6, r: 2.5 },
+  },
+  pcshop: {
+    intExit: { name: '数码城大门', action: '走出数码城回到大街', icon: 'flag', color: '#38bdf8', x: 0, z: 6.0, r: 2.8 },
+    pcBench: { name: '3D 实景装机工作台', action: '拉近3D机箱镜头亲手装机', icon: 'settings', color: '#38bdf8', x: 0, z: -1.6, r: 3.1 },
+    pcShelf: { name: '3D 硬件配件展柜', action: '选购机箱/主板/CPU/显卡/电源', icon: 'shop', color: '#a855f7', x: -5.2, z: -0.4, r: 2.8 },
+    pcClient: { name: '客户装机委托前台', action: '交付客户装机单赚高额工费', icon: 'list', color: '#fbbf24', x: 5.2, z: -0.4, r: 2.8 },
+  },
+  bank: {
+    intExit: { name: '银行大门', action: '走出金融中心回到大街', icon: 'flag', color: '#38bdf8', x: 0, z: 5.6, r: 2.8 },
+    bankAtm: { name: '24H 立体 ATM 机', action: '活期存款生息与取款', icon: 'coin', color: '#facc15', x: -4.4, z: -1.0, r: 2.7 },
+    bankCounter: { name: 'VIP 金融柜台', action: '办理低息贷款 / 查看汇率', icon: 'shop', color: '#38bdf8', x: 0, z: -2.2, r: 2.8 },
+    bankVault: { name: '黄金金库展厅', action: '查验金库储备与汇率明细', icon: 'gem', color: '#4ade80', x: 4.6, z: -1.0, r: 2.7 },
+  },
+  hospital: {
+    intExit: { name: '医院大门', action: '走出门诊大厅回到大街', icon: 'flag', color: '#38bdf8', x: 0, z: 5.6, r: 2.8 },
+    hospPod: { name: '3D 全息激光体检舱', action: '走入扫描舱实时体检回健康', icon: 'shield', color: '#38bdf8', x: -4.2, z: -1.6, r: 2.8 },
+    hospBed: { name: '深度理疗康复床', action: '躺上理疗床恢复全状态', icon: 'camp', color: '#4ade80', x: 0.4, z: -2.0, r: 2.8 },
+    hospPharm: { name: '中心医院药房', action: '购买急救包与维生素能量饮', icon: 'shop', color: '#f87171', x: 4.6, z: -1.0, r: 2.7 },
+  },
+  arcade: {
+    intExit: { name: '电玩城大门', action: '走出电玩厅去游乐场广场', icon: 'flag', color: '#38bdf8', x: 0, z: 6.0, r: 2.8 },
+    arcClaw: { name: '3D 实景抓娃娃机', action: '操控机械爪抓取6款限定玩偶', icon: 'gem', color: '#f472b6', x: -4.2, z: -1.8, r: 2.9 },
+    arcBalloon: { name: '3D 实景打气球靶场', action: '限时射击彩色气球赢奖金', icon: 'crosshair', color: '#facc15', x: 4.0, z: -1.8, r: 2.9 },
+    arcPrize: { name: '奖品与游乐券柜台', action: '查看玩偶收藏与游乐记录', icon: 'shop', color: '#c084fc', x: 0, z: 1.2, r: 2.6 },
+  },
 };
 export const caveSites = {
   exit: { name: '井口升降机', action: '返回地面营地', icon: 'camp', color: '#ffe18f', x: 0, z: 18, r: 4.2 },

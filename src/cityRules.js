@@ -221,6 +221,22 @@ export function returnFromCity(s) {
   return { gold: s.gold, city: cityCoins(s) };
 }
 
+export const ENTERABLE_INTERIORS = ['home', 'tea', 'pcshop', 'bank', 'hospital', 'arcade'];
+
+export function enterInterior(s, id) {
+  if (!s.rail?.built || !ENTERABLE_INTERIORS.includes(id)) return false;
+  if (id === 'home' && !s.city?.house) return false;
+  s.cityMode = id;
+  return true;
+}
+
+export function exitInterior(s) {
+  if (!s.rail?.built) return false;
+  const from = s.cityMode;
+  s.cityMode = 'city';
+  return from;
+}
+
 // ---------- Sims Needs & Passive City Tick ----------
 export function adjustNeeds(s, delta = {}) {
   const n = s.city.needs;

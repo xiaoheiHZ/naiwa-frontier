@@ -82,11 +82,21 @@ import {
 import { icon } from './icons.js';
 import { World } from './world.js';
 import { drawMap } from './atlas.js';
-import { sites, caveSites, citySites, homeSites } from './terrain.js';
-import { getThumb } from './thumbnails.js';
+import { sites, caveSites, citySites, interiorSites } from './terrain.js';
+import { getThumb } from './thumbnails.js?v=4';
 import { Duel, applyPeerState } from './battle.js';
 import { PeerLink } from './link.js';
-import { cityCoins, fmtCity, fmtCityShort, railStatus, HOUSES } from './cityRules.js';
+import {
+  cityCoins,
+  fmtCity,
+  fmtCityShort,
+  railStatus,
+  HOUSES,
+  ENTERABLE_INTERIORS,
+  enterInterior,
+  exitInterior,
+  finishSwim,
+} from './cityRules.js';
 import { mini, isCityPanel, renderCityPanel, handleCityAction, tickCityMiniGames, onCitySiteUse } from './cityUi.js';
 
 const $ = (id) => document.getElementById(id);
@@ -239,6 +249,7 @@ function toast(s) {
 }
 
 function popText(text, cls = 'gold', pos = null) {
+  if (state.floatPops === false && cls !== 'dmg') return;
   const layer = $('floatLayer');
   if (!layer) return;
   const p = pos || world?.heroScreen() || { x: 50, y: 45 };
@@ -300,13 +311,22 @@ function updateHudBadges() {
   if (bagDot) bagDot.hidden = !starBuyable;
 }
 
+const INTERIOR_NAMES = {
+  home: '我的3D自宅',
+  tea: '啵啵奶茶店 · 内景',
+  pcshop: '极客数码装机城 · 内景',
+  bank: '蛙行金融中心 · 内景',
+  hospital: '青蛙中心医院 · 内景',
+  arcade: '星光室内电玩城 · 内景',
+};
+
 function wallet() {
   const lv = level(state);
   const prevXp = 30 * (lv - 1) * (lv - 1);
   const nextXp = 30 * lv * lv;
-  const inCity = state.cityMode === 'city' || state.cityMode === 'home';
+  const inCity = state.cityMode !== 'camp';
   document.body.classList.toggle('in-city', inCity);
-  document.body.classList.toggle('in-home', state.cityMode === 'home');
+  document.body.classList.toggle('in-home', ENTERABLE_INTERIORS.includes(state.cityMode));
   document.body.classList.toggle('force-touch', state.mobileStick === 'on');
   document.body.classList.toggle('hide-touch', state.mobileStick === 'off');
 
@@ -371,49 +391,72 @@ function regionUI() {
         ? z.enemies[duel.index]
         : '林间竞技场'
     : state.cityMode === 'home'
-      ? HOUSES[state.city?.house]?.name || '我的家'
-      : state.cityMode === 'city'
-        ? '蛙境大都会'
-        : world?.cavern
-          ? z.name + ' · 矿洞'
-          : z.name;
+      ? HOUSES[state.city?.house]?.name || '我的3D自宅'
+      : ENTERABLE_INTERIORS.includes(state.cityMode)
+        ? INTERIOR_NAMES[state.cityMode]
+        : state.cityMode === 'city'
+          ? '蛙境大都会'
+          : world?.cavern
+            ? z.name + ' · 矿洞'
+            : z.name;
 }
 
 let currentGuideAction = '';
 function guideUI() {
-  if (state.cityMode === 'city' || state.cityMode === 'home') {
+  if (state.cityMode !== 'camp') {
     const c = state.city;
     const d = c.delivery;
-    let title = '自由漫步蛙境大都会，体验打工、装机、买房与休闲！';
-    let sub = '按 M 打开城市地图一键导航，走近任意建筑按 E 或点击右侧交互键';
+    let title = '自由漫步 240m 蛙境大都会，走入 6 座 3D 建筑体验实景生活！';
+    let sub = '按 M 打开城市地图一键导航，走近建筑大门可步入 3D 内景';
     let cta = '城市速览';
     let action = 'panel-city-guide';
     let target = null;
     if (state.cityMode === 'home') {
-      title = '温馨自宅 · 睡觉回体力、装潢 3D 家具、玩自组装电脑！';
-      sub = '走到大门可随时回到繁华街道，书桌可运行装机模拟器与 3D 渲染外包';
-      cta = '买家具';
+      title = '温馨自宅 · 躺上 3D 卧床休息、摆家具或使用自装 3D 电脑';
+      sub = '走到入户大门可回到大街，电脑桌可拉近 3D 机箱镜头';
+      cta = '3D家具';
       action = 'panel-homeShop';
+    } else if (state.cityMode === 'tea') {
+      title = '啵啵奶茶店 3D 吧台：1号备料 → 2号萃茶 → 3号摇茶 → 4号收银台';
+      sub = '亲手在 3D 门店走位制作奶茶递给柜台前的顾客奶蛙';
+      cta = '去1号台';
+      action = 'tea-walk-prep';
+    } else if (state.cityMode === 'pcshop') {
+      title = '极客数码装机城：走近中央 3D 装机台体验 360° 实景装机！';
+      sub = '左侧展柜买 3D 硬件，右侧前台接高薪客户装机委托单';
+      cta = '打开装机台';
+      action = 'open-pc-3d';
+    } else if (ENTERABLE_INTERIORS.includes(state.cityMode)) {
+      title = INTERIOR_NAMES[state.cityMode] + ' · 走近内部设施按 E 互动';
+      sub = '走到南侧蓝色门垫即可走出建筑回到城市大街';
+      cta = '走出大街';
+      action = 'city-exit-interior';
     } else if (d) {
-      title = d.picked ? '🛵 外卖已取餐！火速送往「' + d.dropoffName + '」' : '📦 先跑去「' + d.pickupName + '」取餐！';
-      sub = d.title + ' · 顺着脚下金色导航箭前往（剩余 ' + Math.ceil(d.left) + '秒）';
+      title = d.picked ? '外卖已取餐！骑电驴火速送往「' + d.dropoffName + '」' : '先骑电驴前往「' + d.pickupName + '」取餐！';
+      sub = d.title + ' · 顺着金色地面导航前往（剩余 ' + Math.ceil(d.left) + '秒）';
       cta = '查看订单';
       action = 'panel-delivery';
       target = d.picked ? d.dropoff : d.pickup;
     } else if (c.brick?.carrying) {
-      title = '🧱 正扛着红砖！快搬到右侧「工地砌墙区」校准砌墙';
-      sub = '完美连击 ×' + c.brick.streak + ' · 越整齐工资越高';
+      title = '正扛着 3D 红砖！快搬到右侧「工地砌墙区」砌高砖墙';
+      sub = '完美连击 ×' + c.brick.streak + ' · 砖墙会实时增高';
       cta = '指引砌墙';
       action = 'city-guide-brick';
       target = 'brickWall';
     }
     currentGuideAction = action;
-    $('guideStep').textContent = state.cityMode === 'home' ? '3D 自宅' : '城市生活';
+    $('guideStep').textContent = ENTERABLE_INTERIORS.includes(state.cityMode) ? '3D 内景' : '大都会';
     $('guideTitle').textContent = title;
     $('guideSub').textContent = sub;
     $('guideFill').style.width = '100%';
     $('guideBtn').textContent = cta;
-    if (worldReady && !duel) world.setGuide(target);
+    const gThumb = $('guideThumb');
+    const gImg = getThumb(state.cityMode === 'tea' ? 'food-boba' : state.cityMode === 'pcshop' ? 'pc-case_fish' : 'city-scooter');
+    if (gThumb && gImg && gThumb.dataset.k !== 'city-' + state.cityMode) {
+      gThumb.innerHTML = '<img src="' + gImg + '" alt="">';
+      gThumb.dataset.k = 'city-' + state.cityMode;
+    }
+    if (worldReady && !duel && target) world.setGuide(target);
     return;
   }
   const g = guideStep(state);
@@ -634,7 +677,13 @@ function onHud(siteId, wild, meteor) {
     if (mAct) mAct.textContent = state.cityMode === 'camp' ? '挥镐' : '交互';
     return;
   }
-  const list = world?.homeArea ? homeSites : world?.cityArea ? citySites : world?.cavern ? caveSites : sites;
+  const list = world?.interiorId
+    ? interiorSites[world.interiorId] || interiorSites.home
+    : world?.cityArea
+      ? citySites
+      : world?.cavern
+        ? caveSites
+        : sites;
   const s = list[siteId];
   if (!s) {
     el.hidden = true;
@@ -938,12 +987,16 @@ function dialog(title, kicker, body, page = '') {
 function closePanel() {
   if (modal.open) modal.close();
   screen = '';
+  world?.setPcBenchCam(false);
+  world?.stopFishing3D();
 }
 
 modal.addEventListener('close', () => {
   if (modal.open) return;
   if (!duel && network) killNet();
   screen = '';
+  world?.setPcBenchCam(false);
+  world?.stopFishing3D();
 });
 
 function bagRows(trading) {
@@ -1002,8 +1055,10 @@ function openPanel(k) {
     toast('对战进行中');
     return;
   }
-  if (k === 'camp' && (state.cityMode === 'city' || state.cityMode === 'home')) k = 'city-guide';
+  if (k === 'camp' && state.cityMode !== 'camp') k = 'city-guide';
   screen = k;
+  if (k === 'pcBench') world?.setPcBenchCam(true);
+  else if (world?.activity?.kind === 'pcbench') world.setPcBenchCam(false);
   if (isCityPanel(k) && renderCityPanel(k, state, dialog)) return;
   const z = getZone(state.zone);
   const p = playerStats(state);
@@ -1304,45 +1359,46 @@ function openPanel(k) {
   } else if (k === 'map' || k === 'regions') {
     const isRegions = k === 'regions';
     const rs = railStatus(state, lv);
-    const inCity = state.cityMode === 'city' || state.cityMode === 'home';
+    const inCity = state.cityMode !== 'camp';
     const railTopBanner = inCity
       ? '<div class="cityBanner" style="margin-bottom:10px">' +
-          '<strong>🚄 蛙境大都会 · 城市实景地图（点击任意地标快速传送）</strong>' +
-          '<small>当前资产：' + fmtCity(cityCoins(state)) + '（返回营地自动按 1:100万 换回金币）</small>' +
+          '<strong>蛙境大都会 · 240m 城市实景地图（点击任意地标快速传送）</strong>' +
+          '<small>当前资产：' + fmtCity(cityCoins(state)) + '（返营自动按 1:100万 换回金币）</small>' +
           '<div class="dialogControls">' +
-            btn('panel-station', '🚄 返回矿业营地', 'primary warm') +
-            btn('panel-city-guide', '🏙️ 城市生活指南', 'secondary') +
+            btn('panel-station', '乘高铁返营', 'primary warm') +
+            btn('panel-city-guide', '城市速览与骑车', 'secondary') +
+            (ENTERABLE_INTERIORS.includes(state.cityMode) ? btn('city-exit-interior', '走出建筑回大街', 'primary') : '') +
           '</div>' +
         '</div>'
       : '<div class="cityBanner" style="margin-bottom:10px">' +
-          '<strong>⬆️ 地图北端 · 通往城市的高铁专线 ' + (rs.built ? '<span class="pill done">已通车</span>' : '<span class="pill">Lv.35 + 1亿金币</span>') + '</strong>' +
+          '<strong>地图北端 · 通往城市的北行高铁专线 ' + (rs.built ? '<span class="pill done">已通车</span>' : '<span class="pill">Lv.35 + 1亿金币</span>') + '</strong>' +
           '<small>' +
             (rs.built
-              ? '高铁北站已竣工！去地图上方「北站 · 城市高铁」或点下方直接乘车前往《模拟人生》式 3D 蛙境大都会！'
+              ? '高铁北站已竣工！去地图上方「北站 · 城市高铁」或点下方直接乘车前往 240m 3D 蛙境大都会！'
               : '建设进度：' + fmt(rs.funded) + ' / 1.00亿 金币（' + Math.round(rs.pct * 100) + '%）· 当前等级 Lv.' + lv + '/35') +
           '</small>' +
           '<div class="dialogControls">' +
-            btn('panel-rail', rs.built ? '🚄 检票乘高铁去城市！' : '🏗️ 投资建设城市高铁', 'primary warm') +
-            btn('tp-rail', '📍 传送至北侧站台', 'secondary') +
+            btn('panel-rail', rs.built ? '检票乘高铁去城市' : '投资建设城市高铁', 'primary warm') +
+            btn('tp-rail', '传送至北侧站台', 'secondary') +
           '</div>' +
         '</div>';
 
     if (!isRegions) {
       dialog(
-        (inCity ? (state.cityMode === 'home' ? '3D 自宅平面图' : '蛙境大都会 · 城市地图') : world?.cavern ? '地下矿洞' : z.name) + ' · 勘探图',
+        (inCity ? (ENTERABLE_INTERIORS.includes(state.cityMode) ? INTERIOR_NAMES[state.cityMode] : '蛙境大都会 · 城市地图') : world?.cavern ? '地下矿洞' : z.name) + ' · 勘探图',
         '点击任意路标可快速传送 / ATLAS',
         (!inCity
           ? '<div class="seg">' +
-              btn('panel-map', '🗺️ 本地实景图', 'primary') +
-              btn('panel-regions', '🚩 五大矿区远行', 'secondary') +
-              btn('panel-rift', '🌀 无尽裂隙 (第' + ((state.rift?.best || 0) + 1) + '层)', 'secondary') +
+              btn('panel-map', '本地实景图', 'primary') +
+              btn('panel-regions', '五大矿区远行', 'secondary') +
+              btn('panel-rift', '无尽裂隙 (第' + ((state.rift?.best || 0) + 1) + '层)', 'secondary') +
             '</div>'
           : '') +
         railTopBanner +
         '<div class="chart"><canvas id="fullMap"></canvas><div id="mapPins"></div></div>' +
         '<p class="mapNote">' +
           (inCity
-            ? '点击地图上的外卖驿站、奶茶店、工地、钓台、银行、医院、数码装机城、游泳馆、游乐场或自宅均可一键传送！'
+            ? '240m 大都会共五大城区与 6 座可进入 3D 内景建筑，点击任意地标即可快速传送！'
             : '地图最上方为通往城市的北站高铁！青点=发光晶簇，金点=河畔宝箱，粉点=彩虹流星。点击路标一键传送。') +
         '</p>' +
         (!inCity
@@ -1350,7 +1406,7 @@ function openPanel(k) {
               (world?.cavern
                 ? btn('leave-cave', icon('camp', 14) + ' 返回地面营地', 'primary')
                 : btn('enter-cave', icon('pick', 14) + ' 传送进松岩矿洞', 'primary')) +
-              btn('tp-rail', '🚄 北站高铁') +
+              btn('tp-rail', '北站高铁') +
               btn('tp-shop', '货摊') +
               btn('tp-forge', '熔炉') +
               btn('tp-portal', '竞技场') +
@@ -1359,9 +1415,15 @@ function openPanel(k) {
         'map',
       );
       const canvas = $('fullMap');
-      const view = world?.view() || { x: 1, z: 23, yaw: 0, zone: state.zone, area: inCity ? state.cityMode : 'field', wilds: [] };
+      const view = world?.view() || { x: 1, z: 23, yaw: 0, zone: state.zone, area: inCity ? 'city' : 'field', interiorId: state.cityMode, wilds: [] };
       const pins = drawMap(canvas, view);
-      const list = view.area === 'home' ? homeSites : view.area === 'city' ? citySites : view.area === 'cave' ? caveSites : sites;
+      const list = view.area === 'interior' || view.area === 'home'
+        ? interiorSites[view.interiorId] || interiorSites.home
+        : view.area === 'city'
+          ? citySites
+          : view.area === 'cave'
+            ? caveSites
+            : sites;
       $('mapPins').innerHTML = Object.entries(pins)
         .map(
           ([id, pt]) =>
@@ -1635,13 +1697,14 @@ function openPanel(k) {
           .join('') +
       '</div>' +
       '<div class="notice" style="margin-bottom:12px">' + (qualityLabels[state.quality]?.desc || '') + '</div>' +
-      '<h3 class="smallhead">📱 手机/触屏摇杆与动作键</h3>' +
+      '<h3 class="smallhead">手机/触屏摇杆与界面显示设置</h3>' +
       '<div class="seg">' +
-        btn('mobile-stick-auto', '自动检测', state.mobileStick === 'auto' ? 'primary' : 'secondary') +
-        btn('mobile-stick-on', '始终显示摇杆', state.mobileStick === 'on' ? 'primary' : 'secondary') +
-        btn('mobile-stick-off', '隐藏触控键', state.mobileStick === 'off' ? 'primary' : 'secondary') +
+        btn('mobile-stick-auto', '摇杆：自动检测', state.mobileStick === 'auto' ? 'primary' : 'secondary') +
+        btn('mobile-stick-on', '摇杆：始终显示', state.mobileStick === 'on' ? 'primary' : 'secondary') +
+        btn('mobile-stick-off', '摇杆：隐藏', state.mobileStick === 'off' ? 'primary' : 'secondary') +
       '</div>' +
       '<div class="dialogControls" style="margin-bottom:12px">' +
+        btn('toggle-float-pops', state.floatPops !== false ? '头顶获取提示：显示' : '头顶获取提示：已隐藏', state.floatPops !== false ? 'primary' : 'secondary') +
         btn('toggle-sound', icon(state.sound ? 'volume' : 'mute', 15) + (state.sound ? ' 音效：开' : ' 音效：关')) +
         btn('export', icon('saved', 15) + ' 导出存档') +
         btn('import', icon('bag', 15) + ' 导入存档') +
@@ -1995,6 +2058,28 @@ function triggerFeverNow() {
 
 async function act(a) {
   if (handleCityAction(a, cityCtx())) return;
+  if (a === 'toggle-float-pops') {
+    state.floatPops = state.floatPops === false;
+    save();
+    openPanel('help');
+    toast(state.floatPops ? '已开启头顶获取飘字提示' : '已隐藏头顶获取飘字提示（画面更清爽）');
+    return;
+  }
+  if (a === 'open-pc-3d') {
+    if (state.cityMode !== 'pcshop' && !(state.cityMode === 'home' && state.city.furniture.includes('desk'))) {
+      if (enterInterior(state, 'pcshop')) {
+        world?.switch(state, 'pcshop');
+        regionUI();
+        worklineUI();
+        wallet();
+        guideUI();
+        save();
+      }
+    }
+    world?.setPcBenchCam(true);
+    openPanel('pcBench');
+    return;
+  }
   if (a.startsWith('mobile-stick-')) {
     state.mobileStick = a.slice(13);
     save();
@@ -2134,8 +2219,8 @@ async function act(a) {
   } else if (a.startsWith('tp-')) {
     const id = a.slice(3);
     closePanel();
-    if (state.cityMode === 'home' && citySites[id]) {
-      state.cityMode = 'city';
+    if (ENTERABLE_INTERIORS.includes(state.cityMode) && citySites[id]) {
+      exitInterior(state);
       world?.switch(state, 'city', { x: citySites[id].x, z: citySites[id].z, yaw: 0.035 });
       regionUI();
       worklineUI();
@@ -2145,7 +2230,8 @@ async function act(a) {
       worklineUI();
     } else world?.teleport(id);
     save();
-    toast('已传送至 ' + (sites[id]?.name || caveSites[id]?.name || citySites[id]?.name || homeSites[id]?.name || id));
+    const curInt = world?.interiorId ? interiorSites[world.interiorId] : null;
+    toast('已传送至 ' + (sites[id]?.name || caveSites[id]?.name || citySites[id]?.name || curInt?.[id]?.name || id));
     return;
   } else if (a.startsWith('guide-')) {
     const id = a.slice(6);
@@ -2502,7 +2588,7 @@ function tick(now) {
   lastTickNow = now;
   if (duel && $('needle')) $('needle').style.left = pct(aimValue());
   if (modal.open && screen === 'smelt' && $('heatNeedle')) $('heatNeedle').style.left = pct(heatValue());
-  tickCityMiniGames(dt, now, { screen, modalOpen: modal.open, state, openPanel, toast, playFever, tone, save, wallet });
+  tickCityMiniGames(dt, now, { screen, modalOpen: modal.open, state, openPanel, toast, playFever, tone, save, wallet, world });
   if (now - renderedMeter > 120) {
     renderedMeter = now;
     syncClock(true);
@@ -2556,12 +2642,65 @@ else if (offline) {
   toast('欢迎回来！离线收益：' + parts.join(' · '));
 }
 
+function onActivityUpdate(act) {
+  const hud = $('activityHud');
+  if (!hud) return;
+  if (!act || act.kind === 'fish' || act.kind === 'pcbench') {
+    hud.hidden = true;
+    return;
+  }
+  hud.hidden = false;
+  if (act.kind === 'ferris') {
+    const p = Math.min(100, Math.round((act.elapsed / act.duration) * 100));
+    hud.innerHTML =
+      '<div class="actRow"><strong>星光摩天轮 3D 高空观景中 · 进度 ' + p + '%</strong>' +
+      '<button class="secondary" data-action="stop-activity">提前下舱</button></div>' +
+      '<div class="miniProg" style="height:8px;margin-top:6px"><i style="width:' + p + '%"></i></div>';
+  } else if (act.kind === 'swim') {
+    const p = Math.round((act.step / act.total) * 100);
+    hud.innerHTML =
+      '<div class="actRow"><strong>3D 泳道实景赛道 · 已穿浮环 ' + act.step + ' / ' + act.total + '</strong>' +
+      '<button class="secondary" data-action="stop-activity">结束泳赛</button></div>' +
+      '<div class="miniProg" style="height:8px;margin-top:6px"><i style="width:' + p + '%"></i></div>';
+  } else {
+    const p = Math.min(100, Math.round((act.elapsed / act.duration) * 100));
+    hud.innerHTML =
+      '<div class="actRow"><strong>' + (act.extra?.label || '3D 实景互动进行中…') + ' ' + p + '%</strong></div>' +
+      '<div class="miniProg" style="height:8px;margin-top:6px"><i style="width:' + p + '%"></i></div>';
+  }
+}
+
+function onActivityDone(kind, extra) {
+  if (kind === 'swim') {
+    const res = finishSwim(state, 14, 3);
+    playFever();
+    save();
+    wallet();
+    popText('3D 泳赛完赛 +' + fmtCityShort(res.prize), 'crit');
+    toast('3D 泳道赛道全环通过！奖金 +' + fmtCity(res.prize) + '，心情 +32，健康 +24！');
+  } else if (kind === 'ferris') {
+    playFever();
+    toast('星光摩天轮 25 米高空环游完成，视野开阔心情极佳！');
+  } else if (kind === 'scan') {
+    playFever();
+    toast('3D 全息激光体检扫描完成，健康与精力已大幅恢复！');
+  } else if (kind === 'sleep') {
+    playCoin();
+    toast(extra?.msg || '美美睡了一觉，体力已恢复！');
+  } else if (kind === 'eat') {
+    playCoin();
+    toast('美味享用完毕，饱腹与心情大幅提升！');
+  }
+}
+
 try {
   world = new World($('world'), $('worldLabels'), {
     hud: onHud,
     use: onUse,
     note: toast,
     forage: onForage,
+    activityUpdate: onActivityUpdate,
+    activityDone: onActivityDone,
     meteorHit: (hp, pos) => {
       tone(760 + (3 - hp) * 140, 0.14, 'triangle', 0.048);
       popText('流星裂纹！还差 ' + hp + ' 击', 'rare', pos);

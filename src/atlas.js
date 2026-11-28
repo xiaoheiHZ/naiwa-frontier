@@ -1,4 +1,4 @@
-import { FIELD, CAVE, CITY, caveSites, sites, citySites, homeSites, trails, caveTrails, height, river, riverWidth } from './terrain.js';
+import { FIELD, CAVE, CITY, caveSites, sites, citySites, interiorSites, trails, caveTrails, height, river, riverWidth } from './terrain.js';
 import { seed } from './objects.js';
 
 const paper = ['#b5b888', '#c9ad82', '#c8d5c3', '#b9aab3', '#92adc4'];
@@ -10,71 +10,79 @@ function line(ctx, points) {
   ctx.stroke();
 }
 
-function activeSites(area) {
+function activeSites(area, interiorId = 'home') {
   if (area === 'cave') return caveSites;
   if (area === 'city') return citySites;
-  if (area === 'home') return homeSites;
+  if (area === 'interior' || area === 'home') return interiorSites[interiorId] || interiorSites.home;
   return sites;
 }
 
-function chart(zone, area) {
-  const key = zone + area;
+function chart(zone, area, interiorId = 'home') {
+  const key = zone + ':' + area + ':' + interiorId;
   if (charts.has(key)) return charts.get(key);
 
   if (area === 'city') {
     const b = CITY,
-      scale = 4,
-      pad = 4,
-      w = (b.maxX - b.minX + pad * 2) * scale,
-      h = (b.maxZ - b.minZ + pad * 2) * scale;
+      scale = 2.6,
+      pad = 6,
+      w = Math.round((b.maxX - b.minX + pad * 2) * scale),
+      h = Math.round((b.maxZ - b.minZ + pad * 2) * scale);
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     const c = canvas.getContext('2d');
     const px = (x) => (x - b.minX + pad) * scale,
       py = (z) => (z - b.minZ + pad) * scale;
-    c.fillStyle = '#cfd4ca';
+    c.fillStyle = '#cdd3c8';
     c.fillRect(0, 0, w, h);
-    // East Bay Water
-    c.fillStyle = '#25a7b8';
-    c.fillRect(px(50), 0, w - px(50), h);
-    // Parks
-    c.fillStyle = '#7bb266';
+    // East Golden Sandy Beach & Ocean Bay
+    c.fillStyle = '#e7d29d';
+    c.fillRect(px(88), 0, px(98) - px(88), h);
+    c.fillStyle = '#1fa2b8';
+    c.fillRect(px(96), 0, w - px(96), h);
+    // Landscaped Parks & Greenbelts
+    c.fillStyle = '#73ab60';
     for (const [gx, gz, gw, gd] of [
-      [-12, -16, 16, 14],
-      [12, -18, 16, 12],
-      [-44, 16, 18, 22],
-      [40, 38, 18, 18],
+      [-18, -32, 26, 22],
+      [18, -42, 24, 24],
+      [-78, 42, 30, 32],
+      [68, 80, 28, 22],
+      [-74, -76, 36, 26],
+      [0, -90, 64, 16],
     ]) {
       c.fillRect(px(gx - gw / 2), py(gz - gd / 2), gw * scale, gd * scale);
     }
-    // Pool basin
-    c.fillStyle = '#38bdf8';
-    c.fillRect(px(25.5), py(-42.5), 14 * scale, 10 * scale);
-    // City Roads
+    // Urban Canal running east-west at z = 40 with bridges!
+    c.fillStyle = '#389db5';
+    c.fillRect(px(-116), py(38), 214 * scale, 6 * scale);
+    // Olympic Swimming Pool
+    c.fillStyle = '#22d3ee';
+    c.fillRect(px(62.5), py(-75.5), 31 * scale, 17 * scale);
+    // Wide Metropolis Avenues
     c.fillStyle = '#475569';
-    c.fillRect(px(-4.8), py(-38), 9.6 * scale, 88 * scale);
-    c.fillRect(px(-52), py(16), 96 * scale, 8.2 * scale);
-    c.fillRect(px(-52), py(-4), 96 * scale, 8.2 * scale);
-    c.fillRect(px(-52), py(-24), 96 * scale, 8.2 * scale);
-    c.fillRect(px(-35.8), py(-38), 7.6 * scale, 76 * scale);
-    c.fillRect(px(24.2), py(-38), 7.6 * scale, 76 * scale);
-    // Fishing pier
+    c.fillRect(px(-5.5), py(-86), 11 * scale, 178 * scale); // Central N-S Grand Blvd
+    c.fillRect(px(-100), py(52), 184 * scale, 9.5 * scale); // South Logistics Ave
+    c.fillRect(px(-100), py(12), 192 * scale, 9.5 * scale); // Commercial Promenade
+    c.fillRect(px(-100), py(-20), 192 * scale, 9.5 * scale); // Midtown Finance Ave
+    c.fillRect(px(-100), py(-56), 184 * scale, 9.5 * scale); // North Uptown Blvd
+    c.fillRect(px(-62), py(-86), 9.5 * scale, 168 * scale); // West Civic & Carnival Ave
+    c.fillRect(px(46), py(-86), 9.5 * scale, 168 * scale); // East Tech & Waterfront Ave
+    // Fishing Pier
     c.fillStyle = '#a16b41';
-    c.fillRect(px(48), py(-0.8), 11 * scale, 5.6 * scale);
-    // Plaza circle
+    c.fillRect(px(90), py(4), 24 * scale, 8 * scale);
+    // Central Fountain Plaza Circle
     c.fillStyle = '#60a5fa';
     c.beginPath();
-    c.arc(px(0), py(0), 3.6 * scale, 0, Math.PI * 2);
+    c.arc(px(0), py(0), 6.2 * scale, 0, Math.PI * 2);
     c.fill();
     const map = { canvas, px, py, b, scale };
     charts.set(key, map);
     return map;
   }
 
-  if (area === 'home') {
-    const b = { minX: -10, maxX: 10, minZ: -8, maxZ: 8 },
-      scale = 12,
+  if (area === 'interior' || area === 'home') {
+    const b = { minX: -9, maxX: 9, minZ: -7, maxZ: 7 },
+      scale = 14,
       pad = 2,
       w = (b.maxX - b.minX + pad * 2) * scale,
       h = (b.maxZ - b.minZ + pad * 2) * scale;
@@ -84,13 +92,21 @@ function chart(zone, area) {
     const c = canvas.getContext('2d');
     const px = (x) => (x - b.minX + pad) * scale,
       py = (z) => (z - b.minZ + pad) * scale;
-    c.fillStyle = '#334155';
+    c.fillStyle = '#1e293b';
     c.fillRect(0, 0, w, h);
-    c.fillStyle = '#c49b6c';
-    c.fillRect(px(-8), py(-6), 16 * scale, 12 * scale);
-    c.strokeStyle = '#f8fafc';
-    c.lineWidth = 4;
-    c.strokeRect(px(-8), py(-6), 16 * scale, 12 * scale);
+    const floorColors = {
+      home: '#b98d5c',
+      tea: '#f5d0d8',
+      pcshop: '#1e1b4b',
+      bank: '#cbd5e1',
+      hospital: '#e0f2fe',
+      arcade: '#312e81',
+    };
+    c.fillStyle = floorColors[interiorId] || '#b98d5c';
+    c.fillRect(px(-7.5), py(-5.5), 15 * scale, 11 * scale);
+    c.strokeStyle = '#38bdf8';
+    c.lineWidth = 3;
+    c.strokeRect(px(-7.5), py(-5.5), 15 * scale, 11 * scale);
     const map = { canvas, px, py, b, scale };
     charts.set(key, map);
     return map;
@@ -135,7 +151,6 @@ function chart(zone, area) {
     c.lineWidth = 1.6;
     line(c, riverPts);
 
-    // Draw North High-Speed Rail track line heading UP off the top of the map!
     c.strokeStyle = '#38bdf8';
     c.lineWidth = 5;
     c.setLineDash([7, 5]);
@@ -231,14 +246,14 @@ export function drawMini(canvas, view) {
   const size = canvas.width,
     half = size * 0.5,
     c = canvas.getContext('2d'),
-    map = chart(view.zone, view.area),
-    scale = size / (view.area === 'home' ? 22 : view.area === 'cave' ? 52 : 84);
+    map = chart(view.zone, view.area, view.interiorId),
+    scale = size / (view.area === 'interior' || view.area === 'home' ? 20 : view.area === 'city' ? 140 : view.area === 'cave' ? 52 : 84);
   c.clearRect(0, 0, size, size);
   c.save();
   c.beginPath();
   c.arc(half, half, half - 2, 0, Math.PI * 2);
   c.clip();
-  c.fillStyle = view.area === 'city' ? '#cfd4ca' : view.area === 'home' ? '#334155' : view.area === 'cave' ? '#7c8985' : paper[view.zone];
+  c.fillStyle = view.area === 'city' ? '#cdd3c8' : view.area === 'interior' || view.area === 'home' ? '#1e293b' : view.area === 'cave' ? '#7c8985' : paper[view.zone];
   c.fillRect(0, 0, size, size);
   c.translate(half, half);
   const cx = map.px(view.x),
@@ -257,7 +272,7 @@ export function drawMini(canvas, view) {
     (z) => (z - view.z) * scale,
     3.4,
   );
-  for (const [id, s] of Object.entries(activeSites(view.area))) {
+  for (const [id, s] of Object.entries(activeSites(view.area, view.interiorId))) {
     const x = (s.x - view.x) * scale,
       y = (s.z - view.z) * scale;
     const selected = id === view.mark;
@@ -276,7 +291,7 @@ export function drawMini(canvas, view) {
 }
 
 export function drawMap(canvas, view) {
-  const map = chart(view.zone, view.area),
+  const map = chart(view.zone, view.area, view.interiorId),
     { canvas: base } = map;
   canvas.width = base.width;
   canvas.height = base.height;
@@ -285,7 +300,7 @@ export function drawMap(canvas, view) {
   drawWildDots(c, view.wilds, map.px, map.py, 5.2);
   player(c, map.px(view.x), map.py(view.z), view.yaw, 10);
   return Object.fromEntries(
-    Object.entries(activeSites(view.area)).map(([id, s]) => [
+    Object.entries(activeSites(view.area, view.interiorId)).map(([id, s]) => [
       id,
       { left: (100 * map.px(s.x)) / base.width, top: (100 * map.py(s.z)) / base.height },
     ]),

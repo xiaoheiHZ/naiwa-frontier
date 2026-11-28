@@ -618,9 +618,10 @@ export function fresh(now = Date.now()) {
     counts: { mine: 0, haul: 0, pvp: 0, forage: 0, fever: 0, smelt: 0, harvest: 0, meteor: 0, expedition: 0 },
     stats: { totalGold: 60, totalOres: 0 },
     rail: { funded: 0, built: false },
-    cityMode: 'camp', // 'camp' | 'city' | 'home'
+    cityMode: 'camp', // 'camp' | 'city' | 'home' | 'tea' | 'pcshop' | 'bank' | 'hospital' | 'arcade'
     city: freshCity(),
     mobileStick: 'auto', // 'auto' | 'on' | 'off'
+    floatPops: true, // toggle overhead loot/coin acquisition popups
     sound: true,
   };
 }
@@ -631,12 +632,14 @@ const flt = (x, max = 1e6) => (Number.isFinite(x) ? Math.max(0, Math.min(max, Nu
 function restorePlace(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (!Number.isFinite(raw.x) || !Number.isFinite(raw.z)) return null;
-  const area = ['cave', 'city', 'home'].includes(raw.area) ? raw.area : 'field';
+  const area = ['cave', 'city', 'home', 'tea', 'pcshop', 'bank', 'hospital', 'arcade'].includes(raw.area)
+    ? raw.area
+    : 'field';
   return {
     zone: num(raw.zone, 4),
     area,
-    x: Math.max(-85, Math.min(85, Number(raw.x))),
-    z: Math.max(-72, Math.min(72, Number(raw.z))),
+    x: Math.max(-130, Math.min(130, Number(raw.x))),
+    z: Math.max(-120, Math.min(120, Number(raw.z))),
     yaw: Number.isFinite(raw.yaw) ? Number(raw.yaw) : 0.035,
     heading: Number.isFinite(raw.heading) ? Number(raw.heading) : Math.PI + 0.035,
     pitch: Number.isFinite(raw.pitch) ? Math.max(-0.07, Math.min(0.93, Number(raw.pitch))) : 0.27,
@@ -750,9 +753,11 @@ export function restore(raw) {
     funded: num(raw.rail?.funded, 100_000_000),
     built: raw.rail?.built === true || num(raw.rail?.funded, 100_000_000) >= 100_000_000,
   };
-  s.cityMode = ['city', 'home'].includes(raw.cityMode) && s.rail.built ? raw.cityMode : 'camp';
+  const validModes = ['city', 'home', 'tea', 'pcshop', 'bank', 'hospital', 'arcade'];
+  s.cityMode = validModes.includes(raw.cityMode) && s.rail.built ? raw.cityMode : 'camp';
   s.city = restoreCity(raw.city);
   s.mobileStick = ['auto', 'on', 'off'].includes(raw.mobileStick) ? raw.mobileStick : 'auto';
+  s.floatPops = raw.floatPops !== false;
   return s;
 }
 
@@ -1471,6 +1476,7 @@ export function prestige(s) {
     rail: { ...(s.rail || { funded: 0, built: false }) },
     city: s.city ? restoreCity(JSON.parse(JSON.stringify(s.city))) : freshCity(),
     mobileStick: s.mobileStick || 'auto',
+    floatPops: s.floatPops !== false,
     sound: s.sound,
     quality: s.quality,
   };

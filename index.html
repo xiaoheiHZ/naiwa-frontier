@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#365947">
 <title>蛙境矿业 · 3D 矿业与蛙境大都会生活</title>
 <link rel="icon" href="./assets/mark.svg">
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=4">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -34,12 +34,12 @@
    </div>
  </header>
 
- <!-- Sims-style City Life Needs Bar (shown only in City / Home!) -->
+ <!-- Sims-style City Life Needs Bar (shown only in City / Interiors!) -->
  <section id="cityNeeds" class="explore" hidden aria-label="城市生活状态">
-   <div class="needItem" title="体力"><span>⚡</span><div class="needBar"><i id="needEnergy" style="width:100%;background:linear-gradient(90deg,#f59e0b,#fde047)"></i></div><b id="needEnergyTxt">100</b></div>
-   <div class="needItem" title="饱腹"><span>🍜</span><div class="needBar"><i id="needHunger" style="width:100%;background:linear-gradient(90deg,#ea580c,#fb923c)"></i></div><b id="needHungerTxt">100</b></div>
-   <div class="needItem" title="心情"><span>😊</span><div class="needBar"><i id="needMood" style="width:100%;background:linear-gradient(90deg,#ec4899,#f472b6)"></i></div><b id="needMoodTxt">100</b></div>
-   <div class="needItem" title="健康"><span>❤️</span><div class="needBar"><i id="needHealth" style="width:100%;background:linear-gradient(90deg,#10b981,#4ade80)"></i></div><b id="needHealthTxt">100</b></div>
+   <div class="needItem" title="体力"><em>体力</em><div class="needBar"><i id="needEnergy" style="width:100%;background:linear-gradient(90deg,#f59e0b,#fde047)"></i></div><b id="needEnergyTxt">100</b></div>
+   <div class="needItem" title="饱腹"><em>饱腹</em><div class="needBar"><i id="needHunger" style="width:100%;background:linear-gradient(90deg,#ea580c,#fb923c)"></i></div><b id="needHungerTxt">100</b></div>
+   <div class="needItem" title="心情"><em>心情</em><div class="needBar"><i id="needMood" style="width:100%;background:linear-gradient(90deg,#ec4899,#f472b6)"></i></div><b id="needMoodTxt">100</b></div>
+   <div class="needItem" title="健康"><em>健康</em><div class="needBar"><i id="needHealth" style="width:100%;background:linear-gradient(90deg,#10b981,#4ade80)"></i></div><b id="needHealthTxt">100</b></div>
  </section>
 
  <section id="guideCard" class="explore" aria-label="当前引导目标">
@@ -105,8 +105,11 @@
    <button data-action="panel-orders" class="explore t-orders campOnly" id="btnOrders" title="悬赏订单、里程碑与 3D 图鉴（Q）">
      <span class="tIcon"><i data-i="list"></i></span><span class="tText">订单</span><kbd>Q</kbd><em class="badgeDot" hidden></em>
    </button>
-   <button data-action="panel-pcshop" class="explore t-pc cityOnly" title="装机模拟器工作台">
-     <span class="tIcon"><i data-i="settings"></i></span><span class="tText">装机</span>
+   <button data-action="open-pc-3d" class="explore t-pc cityOnly" title="进入3D数码城装机工作台">
+     <span class="tIcon"><i data-i="settings"></i></span><span class="tText">3D装机</span>
+   </button>
+   <button data-action="city-toggle-scooter" class="explore t-scoot cityOnly" title="骑上/停放3D城市电动小电驴">
+     <span class="tIcon"><i data-i="bolt"></i></span><span class="tText">骑车</span>
    </button>
    <button data-action="panel-station" class="explore t-rail cityOnly" title="乘坐高铁返回矿业营地">
      <span class="tIcon"><i data-i="flag"></i></span><span class="tText">返营</span>
@@ -129,6 +132,7 @@
    <button id="mobileAct" aria-label="交互或挥镐">挥镐</button>
  </div>
 
+ <section id="activityHud" hidden aria-label="3D实景互动"></section>
  <section id="battleHud" hidden aria-label="对战"></section>
  <div id="toast" role="status" aria-live="polite"></div>
  <div id="loading"><i data-i="compass"></i><span>正在搭建 3D 山谷与蛙境大都会…</span></div>
@@ -142,6 +146,6 @@
   <div id="modalBody"></div>
 </dialog>
 
-<script type="module" src="./src/app.js"></script>
+<script type="module" src="./src/app.js?v=4"></script>
 </body>
 </html>

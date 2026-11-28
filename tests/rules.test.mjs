@@ -50,6 +50,9 @@ import {
   fundRail,
   boardCityTrain,
   returnFromCity,
+  enterInterior,
+  exitInterior,
+  ENTERABLE_INTERIORS,
   startDelivery,
   pickupDelivery,
   completeDelivery,
@@ -358,7 +361,15 @@ test('North HSR (Lv.35 + 100M gold), 1M:1 city exchange, jobs, housing & authent
   const cOrd = completePcOrder(s, 0);
   assert.ok(cOrd && cOrd.total > 20);
 
-  // 6. Return to camp -> city coins auto-convert back to gold at 1:1,000,000 + restore() roundtrip
+  // 6. Enterable 3D interiors & floatPops setting + Return-to-camp conversion + restore() roundtrip
+  assert.equal(ENTERABLE_INTERIORS.length, 6);
+  for (const id of ['tea', 'pcshop', 'bank', 'hospital', 'arcade', 'home']) {
+    assert.equal(enterInterior(s, id), true);
+    assert.equal(s.cityMode, id);
+    assert.equal(exitInterior(s), id);
+    assert.equal(s.cityMode, 'city');
+  }
+  s.floatPops = false;
   const beforeBack = cityCoins(s);
   const back = returnFromCity(s);
   assert.equal(s.cityMode, 'camp');
@@ -367,5 +378,6 @@ test('North HSR (Lv.35 + 100M gold), 1M:1 city exchange, jobs, housing & authent
   const loaded = restore(JSON.parse(JSON.stringify(s)));
   assert.equal(loaded.rail.built, true);
   assert.equal(loaded.city.house, 'studio');
+  assert.equal(loaded.floatPops, false);
   assert.ok(loaded.city.furniture.includes('desk'));
 });

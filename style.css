@@ -49,15 +49,16 @@ body.fever .screenTint{box-shadow:inset 0 0 85px #ffca4758}
 .floatPop.dmg{color:#ff9478;border-color:#f87171cc;font-size:16.5px}
 @keyframes floatRise{0%{opacity:0;transform:translate(-50%,-20%) scale(.8)}16%{opacity:1;transform:translate(-50%,-55%) scale(1.08)}100%{opacity:0;transform:translate(-50%,-155%) scale(.96)}}
 
-#playerHud,#cityNeeds,#guideCard,#topRight,#context,#workDeck,#keyHelp,.tools,#stick,#mobileActions,#battleHud,#toast{position:absolute;z-index:3}
+#playerHud,#cityNeeds,#guideCard,#topRight,#context,#workDeck,#keyHelp,.tools,#stick,#mobileActions,#activityHud,#battleHud,#toast{position:absolute;z-index:3}
 
 /* Sims-style City Needs Bar */
 #cityNeeds{top:max(88px,calc(env(safe-area-inset-top) + 72px));left:max(18px,env(safe-area-inset-left));display:flex;gap:8px;flex-wrap:wrap;padding:6px 11px;border-radius:14px;background:linear-gradient(135deg,rgba(16,28,44,.92),rgba(24,38,56,.88));border:1.5px solid rgba(56,189,248,.62);box-shadow:0 6px 20px rgba(8,16,30,.52);backdrop-filter:blur(6px)}
 .needItem{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:750;color:#e0f2fe}
+.needItem em{font-style:normal;font-size:10.5px;color:#93c5fd;font-weight:800}
 .needBar{width:52px;height:7px;border-radius:4px;background:rgba(15,23,42,.82);border:1px solid rgba(148,163,184,.35);overflow:hidden}
 .needBar i{display:block;height:100%;transition:width .25s}
 body.in-city #guideCard{top:max(134px,calc(env(safe-area-inset-top) + 118px))}
-body.in-city #keyHelp{top:max(222px,calc(env(safe-area-inset-top) + 206px))}
+body.in-city #keyHelp{top:max(248px,calc(env(safe-area-inset-top) + 232px))}
 body.in-city #workDeck{display:none!important}
 body.in-city .campOnly{display:none!important}
 body:not(.in-city) .cityOnly{display:none!important}
@@ -173,6 +174,7 @@ body.fever .feverLabel{color:#fff080}
 .t-map{--btn-col:#a3e635}
 .t-set{--btn-col:#c084fc}
 .t-pc{--btn-col:#818cf8}
+.t-scoot{--btn-col:#facc15}
 .t-rail{--btn-col:#38bdf8}
 .badgeDot{position:absolute;top:-4px;right:-4px;width:12px;height:12px;border-radius:50%;background:#ff4d6d;border:2px solid #fff7e0;box-shadow:0 0 10px #ff4d6d;animation:pulseDot 1.3s infinite}
 @keyframes pulseDot{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
@@ -349,11 +351,21 @@ body.battling .tools{bottom:auto;top:16px}
 @keyframes bobSink{0%,100%{transform:translateY(4px) scale(1.1)}50%{transform:translateY(-6px) scale(1.25)}}
 .reelTrack{position:relative;height:42px;margin:12px 0;border-radius:10px;background:rgba(8,34,54,.85);border:2px solid #7dd3fc;overflow:hidden}
 .reelZone{position:absolute;top:2px;bottom:2px;border-radius:7px;background:rgba(52,211,153,.42);border:2px solid #6ee7b7}
-.reelFish{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:24px;filter:drop-shadow(0 0 6px #fde047)}
-.reelMeters{display:grid;gap:8px;margin-bottom:8px}
-.reelMeters small{font-size:11.5px;color:#bae6fd;font-weight:700}
+/* Live 3D Activity Floating Bar + Side/Bottom Transparent Docks (so you watch the REAL 3D scene!) */
+#activityHud{left:50%;bottom:max(86px,calc(env(safe-area-inset-bottom) + 78px));transform:translateX(-50%);width:min(420px,calc(100vw - 24px));padding:11px 14px;border-radius:14px;background:linear-gradient(135deg,rgba(15,28,44,.94),rgba(28,36,64,.92));border:2px solid #38bdf8;box-shadow:0 8px 28px rgba(8,18,36,.62);color:#e0f2fe;z-index:5}
+.actRow{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
+.actRow strong{color:#fde68a}
+dialog[data-page=sideDock]{width:min(450px,46vw);max-height:88dvh;margin:auto 14px auto auto}
+dialog[data-page=sideDock]::backdrop{background:transparent;backdrop-filter:none;pointer-events:none}
+dialog[data-page=bottomDock]{width:min(540px,calc(100vw - 20px));max-height:48dvh;margin:auto auto 12px auto}
+dialog[data-page=bottomDock]::backdrop{background:rgba(8,20,32,.14);backdrop-filter:none}
 
-/* Authentic PC Building Simulator Workbench */
+.reelFish{position:absolute;top:50%;transform:translate(-50%,-50%);width:34px;height:34px}
+.reelFish img{width:100%;height:100%;object-fit:cover;border-radius:50%;border:2px solid #fde047;box-shadow:0 0 10px #fde047}
+.reelMeters{display:grid;gap:8px;margin-bottom:8px}
+.reelMeters small{font-size:11.5px;color:#5c513a;font-weight:750}
+
+/* Authentic Live 3D PC Building Simulator Panel */
 .pcRigBox{background:linear-gradient(145deg,#0f172a,#1e293b);color:#e2e8f0;border:2px solid #475569;border-radius:12px;padding:12px;margin-bottom:12px;transition:border-color .25s,box-shadow .25s}
 .pcRigBox.closed{box-shadow:inset 0 0 0 3px rgba(148,163,184,.35)}
 .pcRigBox.booted{border-color:#38bdf8;box-shadow:0 0 26px rgba(56,189,248,.42),inset 0 0 24px rgba(168,85,247,.2)}
@@ -365,16 +377,19 @@ body.battling .tools{bottom:auto;top:16px}
 .pcSlot small{font-size:11px;color:#cbd5e1;line-height:1.3}
 .pcCablesBar{margin-top:10px;padding-top:8px;border-top:1px solid rgba(148,163,184,.25)}
 
-/* Arcade Claw Machine & Balloon Pop */
-.clawStage{position:relative;height:146px;background:linear-gradient(180deg,#1e1b4b,#312e81 68%,#4c1d95);border:2.5px solid #e879f9;border-radius:12px;margin-bottom:10px;overflow:hidden}
-.clawRail{position:relative;height:56px;border-bottom:2px dashed rgba(240,171,252,.35)}
-.clawHead{position:absolute;top:8px;transform:translateX(-50%);font-size:28px;transition:left .14s ease-out}
-.clawShelf{position:relative;height:88px}
-.plushDoll{position:absolute;bottom:10px;transform:translateX(-50%);width:48px;padding:4px 2px;border-radius:10px;text-align:center;font-size:20px;color:#1e1b4b;font-weight:800;box-shadow:0 3px 10px rgba(0,0,0,.4)}
+/* Arcade 3D Claw Machine & Balloon Range */
+.clawStage{position:relative;height:158px;background:linear-gradient(180deg,#1e1b4b,#312e81 68%,#4c1d95);border:2.5px solid #e879f9;border-radius:12px;margin-bottom:10px;overflow:hidden}
+.clawRail{position:relative;height:54px;border-bottom:2px dashed rgba(240,171,252,.35)}
+.clawHead{position:absolute;top:14px;transform:translateX(-50%);transition:left .14s ease-out}
+.clawGrip{display:block;width:28px;height:22px;border:4px solid #e2e8f0;border-top:0;border-radius:0 0 12px 12px;box-shadow:0 0 12px #38bdf8}
+.clawShelf{position:relative;height:102px}
+.plushDoll{position:absolute;bottom:8px;transform:translateX(-50%);width:56px;padding:3px;border-radius:10px;text-align:center;background:rgba(15,23,42,.86);border:2px solid #f472b6;color:#f8fafc;font-weight:750;box-shadow:0 3px 10px rgba(0,0,0,.45)}
+.plushDoll img{width:46px;height:46px;border-radius:7px;object-fit:cover;display:block;margin:0 auto 2px}
 .plushDoll small{display:block;font-size:9px;line-height:1.1}
 .balloonGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
-.balloonBtn{min-height:56px;border-radius:12px;font-size:26px;border:2px solid rgba(255,255,255,.5);box-shadow:0 4px 12px rgba(0,0,0,.22)}
-.balloonEmpty{min-height:56px;border-radius:12px;display:grid;place-items:center;font-size:20px;background:rgba(0,0,0,.06)}
+.balloonBtn{position:relative;min-height:58px;border-radius:50% 50% 48% 48%;border:2px solid rgba(255,255,255,.55);box-shadow:inset -5px -8px 14px rgba(0,0,0,.22),0 4px 12px rgba(0,0,0,.22)}
+.balloonBtn .bGloss{position:absolute;top:10px;left:14px;width:12px;height:18px;border-radius:50%;background:rgba(255,255,255,.45);transform:rotate(-20deg)}
+.balloonEmpty{min-height:58px;border-radius:12px;display:grid;place-items:center;font-size:12px;color:#78716c;background:rgba(0,0,0,.06)}
 
 /* Ergonomic Mobile Touch Controls & Narrow Screen Layout */
 @media(max-width:1180px){#keyHelp{display:none}}
@@ -458,6 +473,8 @@ body.hide-touch #stick,body.hide-touch #mobileActions{display:none!important}
   #interact kbd{display:none}
   #toast{bottom:max(294px,calc(env(safe-area-inset-bottom) + 286px));padding:8px 18px;font-size:12.5px}
   dialog{width:calc(100vw - 12px);max-height:90dvh;border-radius:14px}
+  dialog[data-page=sideDock]{width:calc(100vw - 12px);max-height:54dvh;margin:auto auto 8px auto}
+  dialog[data-page=bottomDock]{width:calc(100vw - 12px);max-height:46dvh;margin:auto auto 8px auto}
   .dialogTop{padding:12px 14px}
   .dialogTop h2{font-size:17px}
   #modalBody{padding:12px 13px 26px}

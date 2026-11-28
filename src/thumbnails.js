@@ -29,6 +29,8 @@ import {
   wonderModel,
 } from './scenery.js';
 import { curios } from './rules.js';
+import { PC_PARTS, FURNITURE, HOUSES, FISH_SPECIES, MARKET_FOODS, PLUSHIES, HOSPITAL_SERVICES } from './cityRules.js';
+import { pcPart3D, furniture3D, house3D, fish3D, food3D, plushie3D, med3D, scooter3D, fishingRod3D, cityMisc3D } from './cityModels.js';
 
 const cache = new Map();
 
@@ -69,26 +71,31 @@ export function generateThumbnails() {
     const stage = group();
     scene.add(stage);
 
-    const renderItem = (id, model, bgTop, bgBot, yaw = 0.55, pitch = 0.34, zoom = 1.12) => {
-      stage.clear();
-      const wrap = group();
-      wrap.add(model);
-      wrap.rotation.y = yaw;
-      stage.add(wrap);
-      const box = new T.Box3().setFromObject(wrap);
-      const center = new T.Vector3();
-      const size = new T.Vector3();
-      box.getCenter(center);
-      box.getSize(size);
-      const maxDim = Math.max(0.4, size.x, size.y, size.z);
-      const dist = (maxDim * 1.65) / zoom;
-      cam.position.set(center.x, center.y + Math.sin(pitch) * dist, center.z + Math.cos(pitch) * dist);
-      cam.lookAt(center);
-      const bg = buildBackdrop(bgTop, bgBot);
-      scene.background = bg;
-      renderer.render(scene, cam);
-      cache.set(id, renderer.domElement.toDataURL('image/png'));
-      bg.dispose();
+    const renderItem = (id, modelOrFn, bgTop, bgBot, yaw = 0.55, pitch = 0.34, zoom = 1.12) => {
+      try {
+        const model = typeof modelOrFn === 'function' ? modelOrFn() : modelOrFn;
+        stage.clear();
+        const wrap = group();
+        wrap.add(model);
+        wrap.rotation.y = yaw;
+        stage.add(wrap);
+        const box = new T.Box3().setFromObject(wrap);
+        const center = new T.Vector3();
+        const size = new T.Vector3();
+        box.getCenter(center);
+        box.getSize(size);
+        const maxDim = Math.max(0.4, size.x, size.y, size.z);
+        const dist = (maxDim * 1.65) / zoom;
+        cam.position.set(center.x, center.y + Math.sin(pitch) * dist, center.z + Math.cos(pitch) * dist);
+        cam.lookAt(center);
+        const bg = buildBackdrop(bgTop, bgBot);
+        scene.background = bg;
+        renderer.render(scene, cam);
+        cache.set(id, renderer.domElement.toDataURL('image/png'));
+        bg.dispose();
+      } catch (itemErr) {
+        console.warn('Thumbnail item skipped:', id, itemErr);
+      }
     };
 
     // 15 Ores across 5 zones
@@ -178,6 +185,38 @@ export function generateThumbnails() {
     renderItem('misc-meteor', met, '#632863', '#240f29', 0.4, 0.32, 1.12);
     renderItem('misc-portal', portal(), '#462c6e', '#1a112b', 0.3, 0.2, 1.1);
     renderItem('misc-shop', stall(), '#6e4528', '#291a0f', 0.45, 0.28, 1.05);
+
+    // Full City 3D Item Thumbnails (ZERO emoji crutches — every item is a real 3D render!)
+    for (const p of PC_PARTS) {
+      renderItem('pc-' + p.id, () => pcPart3D(p.id), '#1e3a5f', '#0d182b', 0.52, 0.34, 1.12);
+    }
+    for (const f of Object.values(FURNITURE)) {
+      renderItem('furn-' + f.id, () => furniture3D(f.id), '#5c4630', '#231910', 0.5, 0.34, 1.12);
+    }
+    for (const h of Object.values(HOUSES)) {
+      renderItem('house-' + h.id, () => house3D(h.id), '#1e5c4e', '#0d2621', 0.55, 0.32, 1.08);
+    }
+    for (const fi of FISH_SPECIES) {
+      renderItem('fish-' + fi.id, () => fish3D(fi.id), '#0f4c6e', '#082336', 0.35, 0.16, 1.18);
+    }
+    for (const m of MARKET_FOODS) {
+      renderItem('food-' + m.id, () => food3D(m.id), '#733b22', '#2b150c', 0.48, 0.34, 1.16);
+    }
+    for (const pl of PLUSHIES) {
+      renderItem('plush-' + pl.id, () => plushie3D(pl.id), '#5c2b66', '#210f29', 0.38, 0.18, 1.15);
+    }
+    for (const hs of HOSPITAL_SERVICES) {
+      renderItem('hosp-' + hs.id, () => med3D(hs.id), '#1d4d5c', '#0d2229', 0.42, 0.28, 1.15);
+    }
+    renderItem('city-scooter', () => scooter3D(true), '#6e4d1c', '#291c09', 0.62, 0.26, 1.12);
+    renderItem('city-rod', () => fishingRod3D(), '#14536e', '#092330', 0.5, 0.24, 1.12);
+    renderItem('city-train', () => cityMisc3D('train'), '#1b496e', '#0c1f33', 0.65, 0.28, 1.12);
+    renderItem('city-bank', () => cityMisc3D('bank'), '#6e581e', '#29200b', 0.48, 0.28, 1.12);
+    renderItem('city-pool', () => cityMisc3D('pool'), '#0f5c70', '#082733', 0.5, 0.38, 1.15);
+    renderItem('city-ferris', () => cityMisc3D('ferris'), '#5c2666', '#220e29', 0.35, 0.16, 1.12);
+    renderItem('city-claw', () => cityMisc3D('claw'), '#662858', '#260f22', 0.45, 0.25, 1.12);
+    renderItem('city-balloon', () => cityMisc3D('balloon'), '#522a70', '#1e0f2e', 0.35, 0.18, 1.14);
+    renderItem('city-bricks', () => cityMisc3D('bricks'), '#703d22', '#2b170d', 0.55, 0.38, 1.16);
 
     renderer.dispose();
     renderer.forceContextLoss?.();

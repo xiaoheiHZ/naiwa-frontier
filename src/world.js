@@ -19,7 +19,7 @@ import {
   sites,
   caveSites,
   citySites,
-  homeSites,
+  interiorSites,
   spawn,
   citySpawn,
   starterWildSpots,
@@ -27,11 +27,12 @@ import {
   wildCaveSpots,
   meteorSpots,
 } from './terrain.js';
-import { cityField, homeInterior, railStationModel } from './cityScene.js';
-import { RAIL_COST } from './cityRules.js';
+import { cityField, interiorScene, railStationModel } from './cityScene.js';
+import { scooter3D, fishingRod3D, food3D, fish3D } from './cityModels.js';
+import { RAIL_COST, ENTERABLE_INTERIORS } from './cityRules.js';
 import { getZone, feverActive, mineHopperCap, haulHopperCap } from './rules.js';
 import { drawMini } from './atlas.js';
-import { generateThumbnails } from './thumbnails.js';
+import { generateThumbnails } from './thumbnails.js?v=4';
 
 const angle = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const movementKeys = new Set([
@@ -227,6 +228,10 @@ export class World {
     this.campSignature = '';
     this.patrollers = [];
     this.guideTarget = null; // siteId | 'wild' | 'meteor' | null
+    this.interiorId = null;
+    this.ridingScooter = false;
+    this.activity = null; // { kind: 'ferris'|'swim'|'fish'|'pcbench'|'sleep'|'scan'|'eat', ... }
+    this.activityGroup = null;
     this.labelPool = new Map();
     this.particleGeo = new T.OctahedronGeometry(0.14, 0);
     this.crumbGeo = new T.OctahedronGeometry(0.22, 0);
@@ -269,7 +274,8 @@ export class World {
   bindControls() {
     const canvas = this.canvas;
     let drag = null;
-    const paused = () => !!document.querySelector('dialog[open]') || !this.hero;
+    const paused = () =>
+      (!!document.querySelector('dialog[open]') && this.activity?.kind !== 'pcbench') || !this.hero;
     window.addEventListener('keydown', (e) => {
       if (paused() || e.ctrlKey || e.metaKey || e.altKey) return;
       if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
@@ -421,8 +427,13 @@ export class World {
   }
 
   resume(s) {
-    if (s.cityMode === 'home' && s.rail?.built && s.city?.house) {
-      this.switch(s, 'home');
+    if (ENTERABLE_INTERIORS.includes(s.cityMode) && s.rail?.built) {
+      if (s.cityMode === 'home' && !s.city?.house) {
+        s.cityMode = 'city';
+        this.switch(s, 'city');
+      } else {
+        this.switch(s, s.cityMode);
+      }
       return;
     }
     if (s.cityMode === 'city' && s.rail?.built) {
@@ -440,7 +451,7 @@ export class World {
     const p = this.hero.position;
     return {
       zone: this.zone,
-      area: this.homeArea ? 'home' : this.cityArea ? 'city' : this.cavern ? 'cave' : 'field',
+      area: this.interiorId || (this.cityArea ? 'city' : this.cavern ? 'cave' : 'field'),
       x: +p.x.toFixed(2),
       z: +p.z.toFixed(2),
       yaw: +this.yaw.toFixed(4),
@@ -460,16 +471,20 @@ export class World {
     this.wildNodes = [];
     this.patrollers = [];
     this.meteor = null;
+    this.activity = null;
+    this.events.activityUpdate?.(null);
     this.campSignature = '';
     this.clearLabels();
     disposeScene(this.root);
 
     this.state = state;
     this.zone = state.zone;
-    this.cityArea = mode === 'city' || point?.area === 'city';
-    this.homeArea = mode === 'home' || point?.area === 'home';
+    this.interiorId = ENTERABLE_INTERIORS.includes(mode) ? mode : null;
+    this.homeArea = this.interiorId !== null;
+    this.cityArea = mode === 'city' || (!this.interiorId && point?.area === 'city');
     this.cavern = !this.cityArea && !this.homeArea && (mode === 'cave' || point?.area === 'cave');
-    this.battle = !['field', 'cave', 'city', 'home'].includes(mode) && mode != null;
+    this.battle = !['field', 'cave', 'city', ...ENTERABLE_INTERIORS].includes(mode) && mode != null;
+    if (!this.cityArea) this.ridingScooter = false;
     this.beam = null;
     this.foe = null;
     this.flash = 0;
@@ -477,10 +492,10 @@ export class World {
 
     this.layout = this.battle
       ? arena(this.zone, this.quality)
-      : this.homeArea
-        ? homeInterior(state)
+      : this.interiorId
+        ? interiorScene(this.interiorId, state)
         : this.cityArea
-          ? cityField(this.quality)
+          ? cityField(this.quality, state)
           : this.cavern
             ? cavern(this.zone, this.quality)
             : field(this.zone, this.quality);
@@ -490,23 +505,24 @@ export class World {
     this.wildGroup = group();
     this.trailGroup = group();
     this.fxParticles = group();
-    this.root.add(this.campGroup, this.wildGroup, this.trailGroup, this.fxParticles);
+    this.activityGroup = group();
+    this.root.add(this.campGroup, this.wildGroup, this.trailGroup, this.fxParticles, this.activityGroup);
 
     const b = biomes[this.cityArea ? 0 : this.zone];
-    if (this.homeArea) {
+    if (this.interiorId) {
       this.skyMesh = null;
-      this.scene.background = new T.Color(0x1e293b);
+      this.scene.background = new T.Color(this.interiorId === 'pcshop' || this.interiorId === 'arcade' ? 0x0f172a : 0x263242);
       this.scene.fog = null;
       this.hemi.color.setHex(0xfff7e6);
-      this.hemi.groundColor.setHex(0x8d6e53);
-      this.hemi.intensity = 1.65;
-      this.sun.color.setHex(0xfff1d6);
-      this.sun.intensity = 1.7;
+      this.hemi.groundColor.setHex(0x7c6f64);
+      this.hemi.intensity = 1.72;
+      this.sun.color.setHex(0xfff4de);
+      this.sun.intensity = 1.65;
     } else if (this.cityArea) {
       this.skyMesh = sky(0);
       this.root.add(this.skyMesh);
       this.scene.background = new T.Color(0xbce3f2);
-      this.scene.fog = new T.Fog(0xc9e4ef, 68, 220);
+      this.scene.fog = new T.Fog(0xc9e4ef, 95, 290);
       this.hemi.color.setHex(0xfff8eb);
       this.hemi.groundColor.setHex(0x8998a3);
       this.hemi.intensity = 1.62;
@@ -536,8 +552,8 @@ export class World {
       this.headlamp = lantern;
     }
 
-    const defaultPos = this.homeArea
-      ? { x: 0, z: 2.6 }
+    const defaultPos = this.interiorId
+      ? { x: 0, z: this.interiorId === 'home' ? 2.6 : 4.0 }
       : this.cityArea
         ? citySpawn
         : this.cavern
@@ -570,6 +586,10 @@ export class World {
       );
     put(this.hero, this.cargo, 0, 0.9, 0.5);
     this.cargo.visible = false;
+    this.scooterMesh = put(this.hero, scooter3D(true), 0, -0.05, 0.1, 0.95);
+    this.scooterMesh.visible = false;
+    this.heldProp = group();
+    put(this.hero, this.heldProp, 0.44, 0.92, 0.46);
     this.gun = this.hero.getObjectByName('field-rifle');
     this.heroShield = shieldDome();
     this.hero.add(this.heroShield);
@@ -985,6 +1005,207 @@ export class World {
     this.switch(this.state, p?.area ?? 'field', p);
   }
 
+  refreshInterior(state) {
+    if (!this.interiorId) return;
+    const p = this.snapshot();
+    const keepBench = this.activity?.kind === 'pcbench';
+    const keepYaw = this.yaw;
+    const keepPitch = this.pitch;
+    this.switch(state, this.interiorId, p);
+    if (keepBench) {
+      this.setPcBenchCam(true);
+      this.yaw = keepYaw;
+      this.pitch = keepPitch;
+    }
+  }
+
+  toggleScooter(force = null) {
+    if (!this.cityArea) {
+      this.ridingScooter = false;
+      return false;
+    }
+    this.ridingScooter = force === null ? !this.ridingScooter : Boolean(force);
+    if (this.scooterMesh) this.scooterMesh.visible = this.ridingScooter;
+    this.celebrate(0xfacc15, 10);
+    return this.ridingScooter;
+  }
+
+  setHeldProp(kind) {
+    if (!this.heldProp) return;
+    this.heldProp.clear();
+    if (!kind) return;
+    if (kind === 'rod') {
+      const rod = fishingRod3D();
+      rod.rotation.x = 0.25;
+      this.heldProp.add(rod);
+    } else {
+      const item = food3D(kind);
+      item.scale.setScalar(0.56);
+      this.heldProp.add(item);
+    }
+  }
+
+  startFerrisRide() {
+    if (!this.cityArea || !this.layout?.ferrisGondolas?.length) return false;
+    this.ridingScooter = false;
+    if (this.scooterMesh) this.scooterMesh.visible = false;
+    this.activity = { kind: 'ferris', elapsed: 0, duration: 13.0, gondolaIdx: 0 };
+    this.yaw = -0.85;
+    this.pitch = 0.14;
+    this.distance = 11.5;
+    this.events.activityUpdate?.(this.activity);
+    return true;
+  }
+
+  stopFerrisRide(completed = false) {
+    if (this.activity?.kind !== 'ferris') return;
+    this.activity = null;
+    this.hero.position.set(-84, 0, -28);
+    this.hero.rotation.set(0, 0.3, 0);
+    this.distance = 7.55;
+    this.pitch = 0.27;
+    this.updateCamera(1, true);
+    this.events.activityUpdate?.(null);
+    if (completed) {
+      this.celebrate(0xf472b6, 32);
+      this.events.activityDone?.('ferris');
+    }
+  }
+
+  startSwimCourse() {
+    if (!this.cityArea || !this.layout?.poolCheckpoints?.length) return false;
+    this.ridingScooter = false;
+    if (this.scooterMesh) this.scooterMesh.visible = false;
+    this.hero.position.set(65, -0.62, -62);
+    this.hero.rotation.y = Math.PI / 2;
+    this.yaw = -Math.PI / 2;
+    this.pitch = 0.36;
+    this.activity = { kind: 'swim', step: 0, total: this.layout.poolCheckpoints.length, elapsed: 0 };
+    this.layout.poolCheckpoints.forEach((cp, i) => {
+      cp.mesh.visible = true;
+      cp.mesh.material.color.setHex(i === 0 ? 0xfacc15 : 0x38bdf8);
+      cp.mesh.scale.setScalar(i === 0 ? 1.15 : 0.72);
+    });
+    this.events.activityUpdate?.(this.activity);
+    return true;
+  }
+
+  stopSwimCourse(completed = false) {
+    if (this.activity?.kind !== 'swim') return;
+    const elapsed = this.activity.elapsed;
+    this.activity = null;
+    this.hero.rotation.x = 0;
+    this.layout?.poolCheckpoints?.forEach((cp) => (cp.mesh.visible = false));
+    this.events.activityUpdate?.(null);
+    if (completed) {
+      this.celebrate(0x22d3ee, 36);
+      this.events.activityDone?.('swim', { elapsed });
+    }
+  }
+
+  startFishing3D() {
+    if (!this.cityArea || !this.activityGroup) return false;
+    this.ridingScooter = false;
+    if (this.scooterMesh) this.scooterMesh.visible = false;
+    this.hero.position.set(111.2, 0.26, 8);
+    this.hero.rotation.set(0, Math.PI / 2, 0);
+    this.yaw = -1.18;
+    this.pitch = 0.28;
+    this.distance = 8.4;
+    this.setHeldProp('rod');
+    this.activityGroup.clear();
+    this.activity = { kind: 'fish', phase: 'idle', bobber: null, line: null, fishObj: null, bx: 120, bz: 8 };
+    this.updateCamera(1, true);
+    return true;
+  }
+
+  castFishing3D(power = 0.6) {
+    if (this.activity?.kind !== 'fish' || !this.activityGroup) return;
+    this.activityGroup.clear();
+    const bx = 115.5 + power * 11.5;
+    const bz = 8 + (Math.random() - 0.5) * 3.0;
+    const bob = group();
+    mesh(bob, new T.SphereGeometry(0.24, 10, 8), 0xef4444, 0, 0.1, 0);
+    mesh(bob, new T.SphereGeometry(0.22, 10, 8), 0xffffff, 0, -0.06, 0);
+    const ring = new T.Mesh(new T.TorusGeometry(0.55, 0.04, 6, 18), new T.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.75 }));
+    ring.rotation.x = Math.PI / 2;
+    bob.add(ring);
+    bob.userData.ring = ring;
+    bob.position.set(bx, -0.22, bz);
+    this.activityGroup.add(bob);
+    const lineGeo = new T.BufferGeometry().setFromPoints([
+      new T.Vector3(112.8, 2.25, 8.2),
+      new T.Vector3((112.8 + bx) * 0.5, 1.4, (8.2 + bz) * 0.5),
+      new T.Vector3(bx, -0.1, bz),
+    ]);
+    const line = new T.Line(lineGeo, new T.LineBasicMaterial({ color: 0xe0f2fe }));
+    this.activityGroup.add(line);
+    this.activity.phase = 'waiting';
+    this.activity.bobber = bob;
+    this.activity.line = line;
+    this.activity.bx = bx;
+    this.activity.bz = bz;
+    this.burst(new T.Vector3(bx, -0.1, bz), 0xbae6fd, 16, 'spark');
+  }
+
+  biteFishing3D() {
+    if (this.activity?.kind !== 'fish') return;
+    this.activity.phase = 'bite';
+    this.burst(new T.Vector3(this.activity.bx, 0.1, this.activity.bz), 0x7dd3fc, 28, 'spark');
+    this.shake = 0.18;
+  }
+
+  catchFishing3D(fishId) {
+    if (this.activity?.kind !== 'fish' || !this.activityGroup) return;
+    this.activity.phase = 'caught';
+    const fObj = fish3D(fishId);
+    fObj.scale.setScalar(0.95);
+    fObj.position.set(this.activity.bx, 0.2, this.activity.bz);
+    this.activityGroup.add(fObj);
+    this.activity.fishObj = fObj;
+    this.activity.leapT = 0;
+    this.burst(new T.Vector3(this.activity.bx, 0.6, this.activity.bz), 0xfde047, 32, 'spark');
+  }
+
+  stopFishing3D() {
+    if (this.activity?.kind !== 'fish') return;
+    this.activity = null;
+    this.setHeldProp(null);
+    this.activityGroup?.clear();
+    this.distance = 7.55;
+    this.pitch = 0.27;
+  }
+
+  setPcBenchCam(active) {
+    if (active && this.layout?.pcBenchAnchor) {
+      this.activity = { kind: 'pcbench', anchor: this.layout.pcBenchAnchor };
+      this.yaw = 0.28;
+      this.pitch = 0.24;
+      this.distance = 3.25;
+      this.updateCamera(1, true);
+    } else if (this.activity?.kind === 'pcbench') {
+      this.activity = null;
+      this.distance = this.interiorId ? 5.3 : 7.55;
+      this.pitch = 0.32;
+      this.updateCamera(1, true);
+    }
+  }
+
+  startSceneAction(kind, duration = 2.5, extra = null) {
+    if (!this.hero) return;
+    if (kind === 'sleep' && this.layout?.bedPos) {
+      this.hero.position.set(this.layout.bedPos.x, 0.92, this.layout.bedPos.z);
+      this.hero.rotation.set(-Math.PI / 2, 0, 0);
+    } else if (kind === 'scan' && this.layout?.scanPos) {
+      this.hero.position.set(this.layout.scanPos.x, 0.3, this.layout.scanPos.z);
+      this.hero.rotation.set(0, 0, 0);
+    } else if (kind === 'eat') {
+      this.setHeldProp(extra?.foodId || 'boba');
+    }
+    this.activity = { kind, elapsed: 0, duration, extra };
+    this.events.activityUpdate?.(this.activity);
+  }
+
   resize() {
     const w = this.canvas.clientWidth || 1,
       h = this.canvas.clientHeight || 1;
@@ -1114,6 +1335,19 @@ export class World {
   }
 
   updateCamera(dt, instant = false) {
+    if (this.activity?.kind === 'pcbench' && this.activity.anchor) {
+      const a = this.activity.anchor;
+      const r = clamp(this.distance, 2.2, 5.5);
+      const sn = Math.sin(this.yaw),
+        cs = Math.cos(this.yaw),
+        dy = clamp(this.pitch, 0.02, 0.78);
+      this.pivot.set(a.x, a.y, a.z);
+      this.desired.set(a.x + sn * Math.cos(dy) * r, a.y + Math.sin(dy) * r, a.z + cs * Math.cos(dy) * r);
+      this.cam.position.lerp(this.desired, instant ? 1 : 1 - Math.exp(-dt * 12));
+      this.cam.lookAt(this.pivot);
+      this.cam.updateMatrixWorld();
+      return;
+    }
     const actor = this.battle && this.combatSide ? this.foe : this.hero,
       p = actor?.position;
     if (!p) return;
@@ -1126,7 +1360,7 @@ export class World {
       cs = Math.cos(yaw),
       dy = this.battle ? 0.18 : this.pitch,
       r = this.battle ? 4.65 : this.distance;
-    const base = ground(p.x, p.z, this.layout.area);
+    const base = this.activity?.kind === 'ferris' ? p.y : ground(p.x, p.z, this.layout.area);
     this.pivot.set(p.x, base + 1.48 + this.air * 0.72, p.z);
     if (instant) this.target.copy(this.pivot);
     else this.target.lerp(this.pivot, 1 - Math.exp(-dt * 14));
@@ -1185,6 +1419,7 @@ export class World {
   }
 
   movePlayer(dt, t, paused) {
+    if (['ferris', 'fish', 'pcbench', 'sleep', 'scan'].includes(this.activity?.kind)) return;
     let lateral = 0,
       forward = 0;
     const p = this.hero.position,
@@ -1206,7 +1441,16 @@ export class World {
     const bootMult = (1 + 0.12 * (this.state?.relics?.boots || 0)) * (feverActive(this.state || {}) ? 1.18 : 1);
     const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.stick.sprint;
     const inPool = this.cityArea && ground(p.x, p.z, 'city') < -0.2;
-    const speed = (inPool ? 4.8 : sprinting ? 10.8 : 6.8) * (this.cityArea ? 1.05 : bootMult);
+    if (inPool && this.ridingScooter) {
+      this.ridingScooter = false;
+      if (this.scooterMesh) this.scooterMesh.visible = false;
+    }
+    const onScooter = this.cityArea && this.ridingScooter && !inPool;
+    const speed = inPool
+      ? 6.2
+      : onScooter
+        ? 14.8
+        : (sprinting ? 10.8 : 6.8) * (this.cityArea ? 1.12 : bootMult);
     const length = Math.hypot(dx, dz),
       moving = length > 0.035;
     if (moving) {
@@ -1248,12 +1492,16 @@ export class World {
     this.legs.phase.value = this.footTime;
     this.legs.strength.value += (Number(moving) - this.legs.strength.value) * (1 - Math.exp(-dt * 12));
     const floor = ground(p.x, p.z, l.area);
-    const swimBob = inPool ? Math.sin(t * 4.5) * 0.07 : 0;
+    const swimBob = inPool ? Math.sin(t * 5.2) * 0.08 : 0;
+    const scootLift = onScooter ? 0.36 : 0;
     p.y =
       floor +
       this.air +
       swimBob +
-      (this.reduced ? 0 : this.legs.strength.value * 0.055 * Math.abs(Math.sin(this.footTime)));
+      scootLift +
+      (this.reduced || onScooter ? 0 : this.legs.strength.value * 0.055 * Math.abs(Math.sin(this.footTime)));
+    this.hero.rotation.x = inPool && moving ? 0.45 : 0;
+    if (this.scooterMesh) this.scooterMesh.visible = onScooter;
     const swinging = this.swingTime > 0 && !this.cityArea && !this.homeArea;
     const working = (this.cavern && this.state.job === 'mine') || swinging;
     const cityBricks = this.cityArea && Boolean(this.state?.city?.brick?.carrying);
@@ -1287,6 +1535,7 @@ export class World {
       yaw: this.yaw,
       zone: this.zone,
       area: this.layout?.area || 'field',
+      interiorId: this.interiorId || 'home',
       mark: typeof this.guideTarget === 'string' && this.layout?.sites[this.guideTarget] ? this.guideTarget : null,
       wilds,
     };
@@ -1301,7 +1550,7 @@ export class World {
   // 60fps real-time projected floating 3D world labels (GPU transform, zero stutter!).
   updateWorldLabels() {
     if (!this.labelRoot || !this.hero || !this.cam) return;
-    if (this.battle) {
+    if (this.battle || ['ferris', 'fish', 'pcbench'].includes(this.activity?.kind)) {
       this.labelRoot.hidden = true;
       return;
     }
@@ -1356,15 +1605,18 @@ export class World {
         else if (id === 'shop' && s.hotOre >= 0) badge = '热销+45%';
         else if (id === 'rail') badge = s.rail?.built ? '🚄 乘车去城市' : 'Lv.35 + 1亿建高铁';
       } else if (area === 'city') {
-        if (del && !del.picked && del.pickup === id) badge = '📦 外卖取餐!';
-        else if (del && del.picked && del.dropoff === id) badge = '🛵 外卖送达!';
-        else if (id === 'brickWall' && s.city?.brick?.carrying) badge = '🧱 来此砌墙!';
-        else if (id === 'brickPile' && !s.city?.brick?.carrying) badge = '🧱 抱砖打工';
-        else if (id === 'realty' && s.city?.house) badge = '🏠 进入我家';
-        else if (id === 'station') badge = '🚄 返回营地';
+        if (del && !del.picked && del.pickup === id) badge = '外卖取餐';
+        else if (del && del.picked && del.dropoff === id) badge = '外卖送达';
+        else if (id === 'brickWall' && s.city?.brick?.carrying) badge = '卸砖砌墙';
+        else if (id === 'brickPile' && !s.city?.brick?.carrying) badge = '抱砖打工';
+        else if (id === 'realty' && s.city?.house) badge = '走进我家';
+        else if (['tea', 'pcshop', 'bank', 'hospital', 'arcade'].includes(id)) badge = '可入内景';
+        else if (id === 'amusement') badge = '真实登舱';
+        else if (id === 'pool') badge = '下水畅游';
+        else if (id === 'station') badge = '返营高铁';
       }
       const isTarget = this.guideTarget === id;
-      const y = ground(site.x, site.z, area) + (area === 'home' ? 2.4 : id === 'portal' ? 5.2 : 3.9);
+      const y = ground(site.x, site.z, area) + (area === 'interior' || area === 'home' ? 2.4 : id === 'portal' ? 5.2 : 4.2);
       showLabel(
         'site-' + id,
         site.x,
@@ -1578,9 +1830,15 @@ export class World {
           break;
         case 'ferris':
           o.rotation.z = t * 0.24;
+          if (this.layout?.ferrisGondolas) {
+            for (const cab of this.layout.ferrisGondolas) cab.rotation.z = -o.rotation.z;
+          }
           break;
         case 'spinY':
           o.rotation.y = t * 1.1;
+          break;
+        case 'spinX':
+          o.rotation.x = t * 2.2;
           break;
         case 'pulseRing':
           o.scale.setScalar(0.92 + Math.sin(t * 3.8) * 0.14);
@@ -1660,6 +1918,86 @@ export class World {
         const dir = Math.sin(t * p.speed + p.phase) >= 0 ? 1 : -1;
         p.obj.position.set(x, Math.abs(Math.sin(t * 6.5 + p.phase)) * 0.07, z);
         p.obj.rotation.y = Math.atan2((p.b[0] - p.a[0]) * dir, (p.b[1] - p.a[1]) * dir);
+      }
+    }
+
+    // Update live 3D interactive city activities (Ferris Ride, 3D Swim Course, 3D Pier Fishing, Laser Scan, Bed Sleep, Eat)!
+    if (this.activity) {
+      const act = this.activity;
+      if (act.kind === 'ferris' && this.layout?.ferrisGondolas?.[0]) {
+        act.elapsed += dt;
+        const wp = new T.Vector3();
+        this.layout.ferrisGondolas[0].getWorldPosition(wp);
+        this.hero.position.set(wp.x, wp.y - 0.62, wp.z);
+        this.hero.rotation.y = t * 0.35;
+        if (Math.random() < dt * 3.5) this.burst(wp, 0xfef08a, 3, 'spark');
+        this.events.activityUpdate?.(act);
+        if (act.elapsed >= act.duration) this.stopFerrisRide(true);
+      } else if (act.kind === 'swim' && this.layout?.poolCheckpoints?.length) {
+        act.elapsed += dt;
+        const cp = this.layout.poolCheckpoints[act.step];
+        if (cp) {
+          cp.mesh.rotation.z = t * 2.5;
+          const dist = Math.hypot(this.hero.position.x - cp.x, this.hero.position.z - cp.z);
+          if (dist < 2.3) {
+            this.burst(new T.Vector3(cp.x, 0.5, cp.z), 0xfacc15, 22, 'spark');
+            cp.mesh.visible = false;
+            act.step++;
+            if (act.step >= act.total) {
+              this.stopSwimCourse(true);
+            } else {
+              const nxt = this.layout.poolCheckpoints[act.step];
+              nxt.mesh.material.color.setHex(0xfacc15);
+              nxt.mesh.scale.setScalar(1.18);
+              this.events.activityUpdate?.(act);
+            }
+          }
+        }
+      } else if (act.kind === 'fish') {
+        if (act.bobber) {
+          const dip = act.phase === 'bite' ? -0.42 + Math.sin(t * 24) * 0.14 : Math.sin(t * 3.4) * 0.06;
+          act.bobber.position.y = -0.22 + dip;
+          if (act.bobber.userData.ring) {
+            const rs = 0.8 + ((t * 1.4) % 1) * 1.6;
+            act.bobber.userData.ring.scale.setScalar(rs);
+            act.bobber.userData.ring.material.opacity = Math.max(0, 1 - (rs - 0.8) / 1.6);
+          }
+        }
+        if (act.fishObj) {
+          act.leapT = Math.min(1, (act.leapT || 0) + dt * 1.35);
+          const u = act.leapT;
+          act.fishObj.position.set(
+            act.bx + (112.0 - act.bx) * u,
+            0.2 + Math.sin(u * Math.PI) * 3.2,
+            act.bz + (8.0 - act.bz) * u,
+          );
+          act.fishObj.rotation.y = t * 8;
+        }
+      } else if (act.kind === 'scan' || act.kind === 'sleep' || act.kind === 'eat') {
+        act.elapsed += dt;
+        if (act.kind === 'scan' && this.layout?.scanRing) {
+          this.layout.scanRing.position.y = 1.6 + Math.sin(t * 5.2) * 1.25;
+          if (Math.random() < dt * 7) this.burst(new T.Vector3(this.hero.position.x, this.layout.scanRing.position.y, this.hero.position.z), 0x22d3ee, 3, 'spark');
+        } else if (act.kind === 'sleep') {
+          if (Math.random() < dt * 2.5) this.burst(new T.Vector3(this.hero.position.x, 1.5, this.hero.position.z), 0xbae6fd, 3, 'spark');
+        } else if (act.kind === 'eat') {
+          this.hero.position.y = Math.abs(Math.sin(t * 9)) * 0.22;
+          if (Math.random() < dt * 4) this.burst(new T.Vector3(this.hero.position.x, 1.8, this.hero.position.z), 0xfde047, 3, 'spark');
+        }
+        this.events.activityUpdate?.(act);
+        if (act.elapsed >= act.duration) {
+          const doneKind = act.kind;
+          const extra = act.extra;
+          this.activity = null;
+          this.hero.rotation.x = 0;
+          if (doneKind === 'sleep' && this.layout?.bedPos) {
+            this.hero.position.set(this.layout.bedPos.x + 1.8, 0, this.layout.bedPos.z + 1.0);
+          } else if (doneKind === 'eat') {
+            this.setHeldProp(null);
+          }
+          this.events.activityUpdate?.(null);
+          this.events.activityDone?.(doneKind, extra);
+        }
       }
     }
 
